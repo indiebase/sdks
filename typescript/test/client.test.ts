@@ -188,6 +188,7 @@ describe("IndiebaseClient", () => {
     const [, init] = fetch.mock.calls[0]!;
     expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/tesla/fleet/api/1/vehicles");
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer opaque-session");
+    expect(client.tesla.authorizationUrl("europe")).toBe("https://app.example/v1/auth/tesla/authorize?region=europe");
   });
 
   it("calls Code Project extension routes through the shared transport", async () => {

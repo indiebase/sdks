@@ -25,6 +25,9 @@ final result = await indiebase.auth.login(
 // Persist this opaque value with your platform secure-storage solution.
 final token = result.sessionToken;
 final currentUser = await indiebase.auth.me();
+
+// Select the user's Tesla Fleet API region before opening OAuth.
+final teslaAuthorization = indiebase.tesla.authorizationUrl(TeslaRegion.europe);
 ```
 
 Pass a restored token as `sessionToken` when creating the client. Call

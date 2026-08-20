@@ -3,12 +3,27 @@ import 'package:http/http.dart' as http;
 import 'auth.dart';
 import 'transport.dart';
 
+enum TeslaRegion {
+  northAmerica('north_america'),
+  europe('europe'),
+  china('china');
+
+  const TeslaRegion(this.value);
+
+  final String value;
+}
+
 class TeslaApi {
   TeslaApi(this._transport);
 
   final RuntimeTransport _transport;
 
-  Uri authorizationUrl() => _transport.url('/v1/auth/tesla/authorize');
+  Uri authorizationUrl([TeslaRegion? region]) {
+    final url = _transport.url('/v1/auth/tesla/authorize');
+    return region == null
+        ? url
+        : url.replace(queryParameters: {'region': region.value});
+  }
 
   Future<AppUserResponse> exchangeHandoff(String code) async {
     final result = AppUserResponse.fromJson(

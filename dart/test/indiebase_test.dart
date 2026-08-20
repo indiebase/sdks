@@ -107,5 +107,9 @@ void main() {
 
     expect(() => client.extension.fetch('v1/app/example'), throwsArgumentError);
     expect(() => client.tesla.fleet('/vehicles'), throwsArgumentError);
+    expect(
+      client.tesla.authorizationUrl(TeslaRegion.europe).toString(),
+      'https://app.example/v1/auth/tesla/authorize?region=europe',
+    );
   });
 }

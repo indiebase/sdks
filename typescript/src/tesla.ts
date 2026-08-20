@@ -1,12 +1,16 @@
-import type { AppUserResponse } from "@indiebase/contracts";
+import type { AppUserResponse, TeslaRegion } from "@indiebase/contracts";
 
 import type { RuntimeTransport } from "./transport";
+
+export type { TeslaRegion } from "@indiebase/contracts";
 
 export class TeslaApi {
   constructor(private readonly transport: RuntimeTransport) {}
 
-  authorizationUrl(): string {
-    return this.transport.url("/v1/auth/tesla/authorize");
+  authorizationUrl(region?: TeslaRegion): string {
+    const url = new URL(this.transport.url("/v1/auth/tesla/authorize"));
+    if (region) url.searchParams.set("region", region);
+    return url.toString();
   }
 
   async exchangeHandoff(code: string): Promise<AppUserResponse> {
