@@ -1,0 +1,111 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:indiebase/indiebase.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('keeps the opaque session and sends both credentials', () async {
+    final requests = <http.Request>[];
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example/',
+      apiKey: 'ib_pk_public',
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode({
+            if (request.url.path == '/v1/auth/login')
+              'sessionToken': 'opaque-session',
+            'user': {
+              'id': 'user-1',
+              'email': 'dev@example.com',
+              'emailVerified': true,
+            },
+          }),
+          200,
+        );
+      }),
+    );
+
+    await client.auth.login(
+      email: 'dev@example.com',
+      password: 'long-enough-password',
+    );
+    await client.auth.me();
+
+    expect(requests.first.url.toString(), 'https://app.example/v1/auth/login');
+    expect(requests.first.headers['x-indiebase-key'], 'ib_pk_public');
+    expect(jsonDecode(requests.first.body), {
+      'email': 'dev@example.com',
+      'password': 'long-enough-password',
+      'sessionTransport': 'bearer',
+    });
+    expect(requests.last.headers['authorization'], 'Bearer opaque-session');
+  });
+
+  test('encodes Unicode filenames and returns structured errors', () async {
+    final requests = <http.Request>[];
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/v1/files') {
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'file': {
+                  'id': 'file-1',
+                  'filename': '设计图 🧪.txt',
+                  'contentType': 'text/plain',
+                  'size': 5,
+                  'createdAt': 1,
+                },
+              }),
+            ),
+            201,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'error': {
+              'code': 'invalid_credentials',
+              'message': 'Invalid email or password',
+            },
+          }),
+          401,
+        );
+      }),
+    );
+
+    final object = await client.storage.upload(
+      filename: '设计图 🧪.txt',
+      bytes: utf8.encode('hello'),
+      contentType: 'text/plain',
+    );
+    expect(object.id, 'file-1');
+    expect(
+      requests.first.headers['x-indiebase-filename'],
+      "UTF-8''%E8%AE%BE%E8%AE%A1%E5%9B%BE%20%F0%9F%A7%AA.txt",
+    );
+
+    await expectLater(
+      client.auth.login(email: 'dev@example.com', password: 'wrong-password'),
+      throwsA(
+        isA<IndiebaseError>()
+            .having((error) => error.code, 'code', 'invalid_credentials')
+            .having((error) => error.status, 'status', 401),
+      ),
+    );
+  });
+
+  test('validates extension and Tesla paths locally', () {
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      httpClient: MockClient((request) async => http.Response('{}', 200)),
+    );
+
+    expect(() => client.extension.fetch('v1/app/example'), throwsArgumentError);
+    expect(() => client.tesla.fleet('/vehicles'), throwsArgumentError);
+  });
+}

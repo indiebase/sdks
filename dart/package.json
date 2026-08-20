@@ -1,0 +1,9 @@
+{
+  "name": "@indiebase/sdk-dart",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "test": "dart test",
+    "typecheck": "dart analyze"
+  }
+}

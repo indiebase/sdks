@@ -1,0 +1,313 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { IndiebaseClient, IndiebaseError } from "../src/index";
+
+describe("IndiebaseClient", () => {
+  it("reads the project health endpoint", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(Response.json({ provider: "aws", service: "project", status: "ok" }));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example/", fetch });
+
+    await expect(client.health()).resolves.toEqual({
+      provider: "aws",
+      service: "project",
+      status: "ok",
+    });
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/health");
+  });
+
+  it("registers a project user with the cookie transport enabled", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        Response.json(
+          { sessionToken: "opaque-session", user: { id: "user-1", email: "dev@example.com", emailVerified: false } },
+          { status: 201 },
+        ),
+      );
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, sessionTransport: "bearer" });
+
+    await expect(client.auth.register({ email: "dev@example.com", password: "long-enough-password" })).resolves.toEqual(
+      {
+        sessionToken: "opaque-session",
+        user: { id: "user-1", email: "dev@example.com", emailVerified: false },
+      },
+    );
+    const [, init] = fetch.mock.calls[0]!;
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/register");
+    expect(init).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ email: "dev@example.com", password: "long-enough-password", sessionTransport: "bearer" }),
+      credentials: "include",
+    });
+    expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+    expect(client.auth.sessionToken).toBe("opaque-session");
+  });
+
+  it("sends the Project API key on authentication requests", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(Response.json({ user: { id: "user-1", email: "dev@example.com", emailVerified: false } }));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, apiKey: "ib_pk_public" });
+
+    await client.auth.login({ email: "dev@example.com", password: "long-enough-password" });
+
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("X-Indiebase-Key")).toBe("ib_pk_public");
+  });
+
+  it("verifies the current user's email with the opaque session", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(Response.json({ user: { id: "user-1", email: "dev@example.com", emailVerified: true } }));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, sessionToken: "opaque-session" });
+
+    await client.auth.verifyEmail({ code: "7K9M4P2Q" });
+
+    const [, init] = fetch.mock.calls[0]!;
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/verify-email");
+    expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ code: "7K9M4P2Q" }) });
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer opaque-session");
+  });
+
+  it("requests and exchanges a Magic Link using the configured session transport", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ accepted: true }, { status: 202 }))
+      .mockResolvedValueOnce(
+        Response.json({
+          sessionToken: "magic-session",
+          user: { id: "user-1", email: "dev@example.com", emailVerified: true },
+        }),
+      );
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      fetch,
+      apiKey: "ib_pk_public",
+      sessionTransport: "bearer",
+    });
+
+    await expect(client.auth.requestMagicLink({ email: "dev@example.com" })).resolves.toEqual({ accepted: true });
+    await client.auth.exchangeMagicLink({ code: "one-time-code" });
+
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/magic-link/request");
+    expect(fetch.mock.calls[1]![1]).toMatchObject({
+      body: JSON.stringify({ code: "one-time-code", sessionTransport: "bearer" }),
+    });
+  });
+
+  it("requests and confirms a password reset", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ accepted: true }, { status: 202 }))
+      .mockResolvedValueOnce(
+        Response.json({
+          sessionToken: "new-session",
+          user: { id: "user-1", email: "dev@example.com", emailVerified: true },
+        }),
+      );
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      fetch,
+      apiKey: "ib_pk_public",
+      sessionTransport: "bearer",
+    });
+
+    await client.auth.requestPasswordReset({ email: "dev@example.com" });
+    await client.auth.confirmPasswordReset({ token: "reset-token", password: "new-long-password" });
+
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/password-reset/request");
+    expect(fetch.mock.calls[1]![1]).toMatchObject({
+      body: JSON.stringify({
+        token: "reset-token",
+        password: "new-long-password",
+        sessionTransport: "bearer",
+      }),
+    });
+  });
+
+  it("encodes Unicode filenames into an HTTP-safe upload header", async () => {
+    const object = {
+      id: "file-1",
+      filename: "设计图 🧪.txt",
+      contentType: "text/plain",
+      size: 5,
+      createdAt: 1,
+    };
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ file: object }))
+      .mockResolvedValueOnce(Response.json({ files: [object] }));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch });
+
+    await expect(client.storage.upload("设计图 🧪.txt", "hello", "text/plain")).resolves.toMatchObject({
+      id: "file-1",
+      filename: "设计图 🧪.txt",
+    });
+    await expect(client.storage.list()).resolves.toEqual([object]);
+
+    const headers = new Headers(fetch.mock.calls[0]![1]?.headers);
+    expect(headers.get("X-Indiebase-Filename")).toBe(`UTF-8''${encodeURIComponent("设计图 🧪.txt")}`);
+  });
+
+  it("surfaces structured API errors", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        Response.json(
+          { error: { code: "invalid_credentials", message: "Invalid email or password" } },
+          { status: 401 },
+        ),
+      );
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch });
+
+    const error = await client.auth
+      .login({ email: "dev@example.com", password: "wrong-password" })
+      .catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(IndiebaseError);
+    expect(error).toMatchObject({ code: "invalid_credentials", status: 401, message: "Invalid email or password" });
+  });
+
+  it("normalizes invalid JSON responses into an SDK error", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response("not-json"));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch });
+
+    await expect(client.health()).rejects.toMatchObject({
+      code: "invalid_response",
+      status: 200,
+      message: "Indiebase returned an invalid JSON response",
+    });
+  });
+
+  it("routes Tesla Fleet calls through Indiebase with the project session", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ response: [] }));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, sessionToken: "opaque-session" });
+
+    await client.tesla.fleet("/api/1/vehicles");
+
+    const [, init] = fetch.mock.calls[0]!;
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/tesla/fleet/api/1/vehicles");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer opaque-session");
+  });
+
+  it("calls Code Project extension routes through the shared transport", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(Response.json({ vehicles: [{ id: "vehicle-1" }] }));
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      fetch,
+      apiKey: "ib_pk_public",
+      sessionToken: "opaque-session",
+    });
+
+    await expect(
+      client.extension.json<{ vehicles: Array<{ id: string }> }>("/v1/app/vehicles", {
+        method: "POST",
+        body: { includeOffline: true },
+      }),
+    ).resolves.toEqual({ vehicles: [{ id: "vehicle-1" }] });
+
+    const [, init] = fetch.mock.calls[0]!;
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/app/vehicles");
+    expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ includeOffline: true }) });
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer opaque-session");
+    expect(new Headers(init?.headers).get("X-Indiebase-Key")).toBe("ib_pk_public");
+  });
+
+  it("starts social authorization and exchanges the one-time handoff", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ sessionToken: "social-session", user: { id: "user-1", email: null, emailVerified: false } }),
+      )
+      .mockResolvedValueOnce(Response.json({ user: { id: "user-1", email: null, emailVerified: false } }));
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example/",
+      fetch,
+      apiKey: "ib_pk_public",
+      sessionTransport: "bearer",
+    });
+
+    expect(client.auth.authorizationUrl("apple")).toBe("https://app.example/v1/auth/apple/authorize");
+    await client.auth.exchangeHandoff("apple", "one-time-code");
+    await client.auth.me();
+
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/apple/session");
+    expect(fetch.mock.calls[0]![1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ code: "one-time-code", sessionTransport: "bearer" }),
+    });
+    expect(new Headers(fetch.mock.calls[1]![1]?.headers).get("Authorization")).toBe("Bearer social-session");
+  });
+
+  it("verifies store purchases and reads the resulting access", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ verified: true, transactionId: "transaction-1", granted: true }))
+      .mockResolvedValueOnce(Response.json({ entitlements: [], consumableBalances: [] }));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, sessionToken: "opaque-session" });
+
+    await expect(client.iap.verifyApple("apple-transaction")).resolves.toEqual({
+      verified: true,
+      transactionId: "transaction-1",
+      granted: true,
+    });
+    await expect(client.iap.access()).resolves.toEqual({ entitlements: [], consumableBalances: [] });
+
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/iap/purchases/apple");
+    expect(fetch.mock.calls[0]![1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ transactionId: "apple-transaction" }),
+    });
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("Authorization")).toBe("Bearer opaque-session");
+  });
+
+  it("binds store accounts, verifies Google Play, and spends credits idempotently", async () => {
+    const account = {
+      appleAppAccountToken: "71e86d34-4848-4121-b91a-3c10ec836499",
+      googleObfuscatedAccountId: "71e86d3448484121b91a3c10ec836499",
+    };
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json(account))
+      .mockResolvedValueOnce(Response.json({ verified: true, transactionId: "google-order-1", granted: true }))
+      .mockResolvedValueOnce(Response.json({ productKey: "coins_100", balance: 90 }));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, sessionToken: "opaque-session" });
+
+    await expect(client.iap.account()).resolves.toEqual(account);
+    await client.iap.verifyGoogle({
+      applicationId: "application-1",
+      storeProductId: "coins.100",
+      purchaseToken: "purchase-token",
+    });
+    await expect(client.iap.consume("coins_100", 10, "checkout-action-1")).resolves.toEqual({
+      productKey: "coins_100",
+      balance: 90,
+    });
+
+    expect(fetch.mock.calls[1]![1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({
+        applicationId: "application-1",
+        storeProductId: "coins.100",
+        purchaseToken: "purchase-token",
+      }),
+    });
+    expect(fetch.mock.calls[2]![0]).toBe("https://app.example/v1/iap/consumables/coins_100/consume");
+    expect(fetch.mock.calls[2]![1]).toMatchObject({
+      body: JSON.stringify({ amount: 10, idempotencyKey: "checkout-action-1" }),
+    });
+  });
+
+  it("reads the Project-scoped Paddle.js configuration without exposing server credentials", async () => {
+    const config = { provider: "paddle", environment: "sandbox", clientToken: "test_client_token" } as const;
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(config));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, apiKey: "ib_pk_public" });
+
+    await expect(client.payments.paddle.config()).resolves.toEqual(config);
+
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/payments/paddle/config");
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("X-Indiebase-Key")).toBe("ib_pk_public");
+  });
+});
