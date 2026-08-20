@@ -111,5 +111,13 @@ void main() {
       client.tesla.authorizationUrl(TeslaRegion.europe).toString(),
       'https://app.example/v1/auth/tesla/authorize?region=europe',
     );
+    expect(
+      client.auth.authorizationUrl(SocialAuthProvider.github).toString(),
+      'https://app.example/v1/auth/github/authorize',
+    );
+    expect(
+      client.auth.authorizationUrl(SocialAuthProvider.x).toString(),
+      'https://app.example/v1/auth/x/authorize',
+    );
   });
 }

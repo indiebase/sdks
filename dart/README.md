@@ -26,6 +26,10 @@ final result = await indiebase.auth.login(
 final token = result.sessionToken;
 final currentUser = await indiebase.auth.me();
 
+final githubAuthorization = indiebase.auth.authorizationUrl(
+  SocialAuthProvider.github,
+);
+
 // Select the user's Tesla Fleet API region before opening OAuth.
 final teslaAuthorization = indiebase.tesla.authorizationUrl(TeslaRegion.europe);
 ```

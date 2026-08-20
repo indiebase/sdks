@@ -112,7 +112,7 @@ class AuthApi {
   }
 }
 
-enum SocialAuthProvider { apple, google }
+enum SocialAuthProvider { apple, github, google, x }
 
 class AppUser {
   const AppUser({

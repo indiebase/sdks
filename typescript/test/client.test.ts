@@ -231,6 +231,8 @@ describe("IndiebaseClient", () => {
     });
 
     expect(client.auth.authorizationUrl("apple")).toBe("https://app.example/v1/auth/apple/authorize");
+    expect(client.auth.authorizationUrl("github")).toBe("https://app.example/v1/auth/github/authorize");
+    expect(client.auth.authorizationUrl("x")).toBe("https://app.example/v1/auth/x/authorize");
     await client.auth.exchangeHandoff("apple", "one-time-code");
     await client.auth.me();
 
