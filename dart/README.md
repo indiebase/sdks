@@ -3,11 +3,20 @@
 Flutter client for Indiebase Project Runtime APIs. It uses opaque Bearer
 sessions and keeps the current token in memory.
 
+Install directly from the private GitHub repository. The developer running
+`flutter pub get` must have Git access to the repository.
+
 ```yaml
 dependencies:
   indiebase:
-    path: ../indiebase/sdks/dart
+    git:
+      url: https://github.com/han9088/indiebase3.git
+      ref: worker
+      path: sdks/dart
 ```
+
+For local monorepo development, replace `git` with
+`path: ../indiebase/sdks/dart`.
 
 ```dart
 import 'package:indiebase/indiebase.dart';
