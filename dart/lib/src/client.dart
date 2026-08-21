@@ -25,7 +25,7 @@ class IndiebaseClient {
     iap = IapApi(_transport);
     payments = PaymentsApi(_transport);
     storage = StorageApi(_transport);
-    tesla = TeslaApi(_transport, auth);
+    tesla = TeslaApi(_transport);
   }
 
   final RuntimeTransport _transport;

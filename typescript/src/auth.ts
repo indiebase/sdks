@@ -2,14 +2,14 @@ import type {
   AcceptedResponse,
   AppUserResponse,
   AuthProvider,
+  AuthStatus,
   AuthorizationCodeExchangeRequest,
   AuthorizationCodeExchangeResponse,
+  AuthorizationUrlOptions,
   EmailAuthLinkRequest,
   EmailPasswordRequest,
   MagicLinkSessionRequest,
   PasswordResetRequest,
-  SocialAuthProvider,
-  SocialAuthStatus,
   VerifyEmailRequest,
 } from "@indiebase/contracts";
 
@@ -78,11 +78,13 @@ export class AuthApi {
     );
   }
 
-  authorizationUrl(provider: SocialAuthProvider): string {
-    return this.transport.url(`/v1/auth/${provider}/authorize`);
+  authorizationUrl(provider: AuthProvider, options: AuthorizationUrlOptions = {}): string {
+    const url = new URL(this.transport.url(`/v1/auth/${provider}/authorize`));
+    if (provider === "tesla" && options.region) url.searchParams.set("region", options.region);
+    return url.toString();
   }
 
-  status(provider: SocialAuthProvider): Promise<SocialAuthStatus> {
+  status(provider: AuthProvider): Promise<AuthStatus> {
     return this.transport.json(`/v1/auth/${provider}/status`);
   }
 
@@ -95,7 +97,7 @@ export class AuthApi {
     );
   }
 
-  async exchangeHandoff(provider: SocialAuthProvider, code: string): Promise<AppUserResponse> {
+  async exchangeHandoff(provider: AuthProvider, code: string): Promise<AppUserResponse> {
     return this.withSession(
       this.transport.json(`/v1/auth/${provider}/session`, {
         method: "POST",

@@ -65,11 +65,17 @@ class AuthApi {
         'sessionTransport': 'bearer',
       });
 
-  Uri authorizationUrl(SocialAuthProvider provider) =>
-      _transport.url('/v1/auth/${provider.name}/authorize');
+  Uri authorizationUrl(
+    AuthProvider provider, {
+    TeslaRegion? region,
+  }) {
+    final url = _transport.url('/v1/auth/${provider.name}/authorize');
+    return provider == AuthProvider.tesla && region != null
+        ? url.replace(queryParameters: {'region': region.value})
+        : url;
+  }
 
-  Future<SocialAuthStatus> status(SocialAuthProvider provider) async =>
-      SocialAuthStatus.fromJson(
+  Future<AuthStatus> status(AuthProvider provider) async => AuthStatus.fromJson(
         parseMap(await _transport.json('/v1/auth/${provider.name}/status')),
       );
 
@@ -88,7 +94,7 @@ class AuthApi {
       });
 
   Future<AppUserResponse> exchangeHandoff(
-    SocialAuthProvider provider,
+    AuthProvider provider,
     String code,
   ) =>
       _session('/v1/auth/${provider.name}/session', {
@@ -126,9 +132,20 @@ class AuthApi {
   }
 }
 
-enum SocialAuthProvider { apple, github, google, x }
-
 enum AuthProvider { apple, github, google, x, tesla }
+
+enum TeslaRegion {
+  northAmerica('north_america'),
+  europe('europe'),
+  china('china');
+
+  const TeslaRegion(this.value);
+
+  final String value;
+
+  static TeslaRegion fromValue(String value) =>
+      TeslaRegion.values.firstWhere((region) => region.value == value);
+}
 
 class AppUser {
   const AppUser({
@@ -189,28 +206,43 @@ class AppUserResponse {
   final String? providerRefreshToken;
 }
 
-class SocialAuthStatus {
-  const SocialAuthStatus({
+class AuthStatus {
+  const AuthStatus({
     required this.provider,
     required this.enabled,
     required this.configured,
     required this.callbackUrl,
     required this.authenticated,
+    required this.regions,
+    required this.scopesByRegion,
   });
 
-  factory SocialAuthStatus.fromJson(Map<String, Object?> json) =>
-      SocialAuthStatus(
-        provider:
-            SocialAuthProvider.values.byName(parseString(json['provider'])),
+  factory AuthStatus.fromJson(Map<String, Object?> json) => AuthStatus(
+        provider: AuthProvider.values.byName(parseString(json['provider'])),
         enabled: parseBool(json['enabled']),
         configured: parseBool(json['configured']),
         callbackUrl: parseString(json['callbackUrl']),
         authenticated: parseBool(json['authenticated']),
+        regions: json['regions'] == null
+            ? null
+            : parseList(json['regions'])
+                .map((value) => TeslaRegion.fromValue(parseString(value)))
+                .toList(growable: false),
+        scopesByRegion: json['scopesByRegion'] == null
+            ? null
+            : parseMap(json['scopesByRegion']).map(
+                (key, value) => MapEntry(
+                  TeslaRegion.fromValue(key),
+                  parseList(value).map(parseString).toList(growable: false),
+                ),
+              ),
       );
 
-  final SocialAuthProvider provider;
+  final AuthProvider provider;
   final bool enabled;
   final bool configured;
   final String callbackUrl;
   final bool authenticated;
+  final List<TeslaRegion>? regions;
+  final Map<TeslaRegion, List<String>>? scopesByRegion;
 }

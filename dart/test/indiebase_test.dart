@@ -99,26 +99,51 @@ void main() {
     );
   });
 
-  test('validates extension and Tesla paths locally', () {
+  test('routes all Provider authentication through auth', () async {
     final client = IndiebaseClient(
       baseUrl: 'https://app.example',
-      httpClient: MockClient((request) async => http.Response('{}', 200)),
+      httpClient: MockClient((request) async => http.Response(
+            jsonEncode({
+              'provider': 'tesla',
+              'enabled': true,
+              'configured': true,
+              'callbackUrl': 'https://app.example/v1/auth/tesla/callback',
+              'authenticated': false,
+              'regions': ['europe'],
+              'scopesByRegion': {
+                'europe': ['openid', 'offline_access'],
+              },
+            }),
+            200,
+          )),
     );
 
     expect(() => client.extension.fetch('v1/app/example'), throwsArgumentError);
     expect(() => client.tesla.fleet('/vehicles'), throwsArgumentError);
     expect(
-      client.tesla.authorizationUrl(TeslaRegion.europe).toString(),
+      client.auth
+          .authorizationUrl(
+            AuthProvider.tesla,
+            region: TeslaRegion.europe,
+          )
+          .toString(),
       'https://app.example/v1/auth/tesla/authorize?region=europe',
     );
     expect(
-      client.auth.authorizationUrl(SocialAuthProvider.github).toString(),
+      client.auth.authorizationUrl(AuthProvider.github).toString(),
       'https://app.example/v1/auth/github/authorize',
     );
     expect(
-      client.auth.authorizationUrl(SocialAuthProvider.x).toString(),
+      client.auth.authorizationUrl(AuthProvider.x).toString(),
       'https://app.example/v1/auth/x/authorize',
     );
+    final status = await client.auth.status(AuthProvider.tesla);
+    expect(status.provider, AuthProvider.tesla);
+    expect(status.regions, [TeslaRegion.europe]);
+    expect(status.scopesByRegion?[TeslaRegion.europe], [
+      'openid',
+      'offline_access',
+    ]);
   });
 
   test('exchanges app-handled authorization codes and saves the session',
@@ -153,11 +178,12 @@ void main() {
       codeVerifier: githubVerifier,
     );
     expect(client.auth.sessionToken, 'github-session');
-    await client.tesla.exchangeAuthorizationCode(
+    await client.auth.exchangeAuthorizationCode(
+      AuthProvider.tesla,
       code: 'tesla-code',
       codeVerifier: teslaVerifier,
       nonce: 'client-nonce',
-      region: TeslaRegion.europe,
+      region: TeslaRegion.europe.value,
     );
 
     expect(session.providerAccessToken, 'provider-access');

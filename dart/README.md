@@ -36,11 +36,14 @@ final token = result.sessionToken;
 final currentUser = await indiebase.auth.me();
 
 final githubAuthorization = indiebase.auth.authorizationUrl(
-  SocialAuthProvider.github,
+  AuthProvider.github,
 );
 
 // Select the user's Tesla Fleet API region before opening OAuth.
-final teslaAuthorization = indiebase.tesla.authorizationUrl(TeslaRegion.europe);
+final teslaAuthorization = indiebase.auth.authorizationUrl(
+  AuthProvider.tesla,
+  region: TeslaRegion.europe,
+);
 
 // Native flow: the app creates and completes the Provider authorization
 // transaction with PKCE, then sends the returned code to Indiebase.
@@ -51,11 +54,12 @@ final nativeSession = await indiebase.auth.exchangeAuthorizationCode(
   nonce: nonce,
 );
 
-final nativeTeslaSession = await indiebase.tesla.exchangeAuthorizationCode(
+final nativeTeslaSession = await indiebase.auth.exchangeAuthorizationCode(
+  AuthProvider.tesla,
   code: providerCode,
   codeVerifier: codeVerifier,
   nonce: nonce,
-  region: TeslaRegion.europe,
+  region: TeslaRegion.europe.value,
 );
 ```
 
@@ -65,6 +69,9 @@ sign-in has no Indiebase authorization-start call: the app owns the Provider
 authorization transaction and submits only `code`, `codeVerifier`, the OIDC
 `nonce` when required, and Tesla `region` when selected. The SDK automatically
 saves the returned Indiebase Bearer session in memory.
+
+All five Provider authentication flows live under `auth`. The `tesla`
+namespace contains only Tesla Fleet API calls.
 
 Pass a restored token as `sessionToken` when creating the client. Call
 `client.close()` when the client is no longer needed.

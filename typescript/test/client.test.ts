@@ -188,7 +188,6 @@ describe("IndiebaseClient", () => {
     const [, init] = fetch.mock.calls[0]!;
     expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/tesla/fleet/api/1/vehicles");
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer opaque-session");
-    expect(client.tesla.authorizationUrl("europe")).toBe("https://app.example/v1/auth/tesla/authorize?region=europe");
   });
 
   it("calls Code Project extension routes through the shared transport", async () => {
@@ -237,6 +236,9 @@ describe("IndiebaseClient", () => {
     expect(client.auth.authorizationUrl("apple")).toBe("https://app.example/v1/auth/apple/authorize");
     expect(client.auth.authorizationUrl("github")).toBe("https://app.example/v1/auth/github/authorize");
     expect(client.auth.authorizationUrl("x")).toBe("https://app.example/v1/auth/x/authorize");
+    expect(client.auth.authorizationUrl("tesla", { region: "europe" })).toBe(
+      "https://app.example/v1/auth/tesla/authorize?region=europe",
+    );
     await expect(client.auth.exchangeHandoff("apple", "one-time-code")).resolves.toMatchObject({
       providerAccessToken: "provider-access",
     });
@@ -277,7 +279,7 @@ describe("IndiebaseClient", () => {
     ).resolves.toMatchObject({ sessionToken: "github-session", providerAccessToken: "provider-access" });
     expect(client.auth.sessionToken).toBe("github-session");
     await expect(
-      client.tesla.exchangeAuthorizationCode({
+      client.auth.exchangeAuthorizationCode("tesla", {
         code: "tesla-code",
         codeVerifier: "t".repeat(43),
         nonce: "client-nonce",
@@ -300,6 +302,27 @@ describe("IndiebaseClient", () => {
       }),
     });
     expect(client.auth.sessionToken).toBe("tesla-session");
+  });
+
+  it("reads authentication status for Tesla through the shared auth API", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json({
+        provider: "tesla",
+        enabled: true,
+        configured: true,
+        callbackUrl: "https://app.example/v1/auth/tesla/callback",
+        authenticated: false,
+        regions: ["europe"],
+        scopesByRegion: { europe: ["openid", "offline_access"] },
+      }),
+    );
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch });
+
+    await expect(client.auth.status("tesla")).resolves.toMatchObject({
+      provider: "tesla",
+      regions: ["europe"],
+    });
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/tesla/status");
   });
 
   it("verifies store purchases and reads the resulting access", async () => {
