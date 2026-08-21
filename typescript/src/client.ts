@@ -26,7 +26,7 @@ export class IndiebaseClient {
     this.iap = new IapApi(this.#transport);
     this.payments = new PaymentsApi(this.#transport);
     this.storage = new StorageApi(this.#transport);
-    this.tesla = new TeslaApi(this.#transport);
+    this.tesla = new TeslaApi(this.#transport, this.auth);
   }
 
   async health(): Promise<HealthResponse> {

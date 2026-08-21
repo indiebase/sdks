@@ -73,30 +73,18 @@ class AuthApi {
         parseMap(await _transport.json('/v1/auth/${provider.name}/status')),
       );
 
-  Future<Uri> nativeAuthorization(
-    SocialAuthProvider provider,
-    String codeChallenge,
-  ) async {
-    final result = parseMap(
-      await _transport.json(
-        '/v1/auth/${provider.name}/native/authorize',
-        method: 'POST',
-        body: {'codeChallenge': codeChallenge},
-      ),
-    );
-    return Uri.parse(parseString(result['authorizationUrl']));
-  }
-
-  Future<AppUserResponse> exchangeNative(
-    SocialAuthProvider provider, {
+  Future<AppUserResponse> exchangeAuthorizationCode(
+    AuthProvider provider, {
     required String code,
-    required String state,
     required String codeVerifier,
+    String? nonce,
+    String? region,
   }) =>
       _session('/v1/auth/${provider.name}/native/session', {
         'code': code,
-        'state': state,
         'codeVerifier': codeVerifier,
+        if (nonce != null) 'nonce': nonce,
+        if (region != null) 'region': region,
       });
 
   Future<AppUserResponse> exchangeHandoff(
@@ -139,6 +127,8 @@ class AuthApi {
 }
 
 enum SocialAuthProvider { apple, github, google, x }
+
+enum AuthProvider { apple, github, google, x, tesla }
 
 class AppUser {
   const AppUser({

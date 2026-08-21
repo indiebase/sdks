@@ -1,17 +1,20 @@
 import type {
   AppUserResponse,
-  NativeAuthorizationResponse,
-  NativeSessionRequest,
-  NativeSessionResponse,
+  AuthorizationCodeExchangeRequest,
+  AuthorizationCodeExchangeResponse,
   TeslaRegion,
 } from "@indiebase/contracts";
 
+import type { AuthApi } from "./auth";
 import type { RuntimeTransport } from "./transport";
 
 export type { TeslaRegion } from "@indiebase/contracts";
 
 export class TeslaApi {
-  constructor(private readonly transport: RuntimeTransport) {}
+  constructor(
+    private readonly transport: RuntimeTransport,
+    private readonly auth: AuthApi,
+  ) {}
 
   authorizationUrl(region?: TeslaRegion): string {
     const url = new URL(this.transport.url("/v1/auth/tesla/authorize"));
@@ -28,20 +31,10 @@ export class TeslaApi {
     return result;
   }
 
-  nativeAuthorization(codeChallenge: string, region?: TeslaRegion): Promise<NativeAuthorizationResponse> {
-    return this.transport.json("/v1/auth/tesla/native/authorize", {
-      method: "POST",
-      body: { codeChallenge, ...(region ? { region } : {}) },
-    });
-  }
-
-  async exchangeNative(input: NativeSessionRequest): Promise<NativeSessionResponse> {
-    const result = await this.transport.json<NativeSessionResponse>("/v1/auth/tesla/native/session", {
-      method: "POST",
-      body: input,
-    });
-    this.transport.setSessionToken(result.sessionToken);
-    return result;
+  exchangeAuthorizationCode(
+    input: Omit<AuthorizationCodeExchangeRequest, "nonce" | "region"> & { nonce: string; region?: TeslaRegion },
+  ): Promise<AuthorizationCodeExchangeResponse> {
+    return this.auth.exchangeAuthorizationCode("tesla", input);
   }
 
   fleet(path: string, init?: RequestInit): Promise<Response> {

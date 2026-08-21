@@ -1,13 +1,12 @@
 import type {
   AcceptedResponse,
   AppUserResponse,
+  AuthProvider,
+  AuthorizationCodeExchangeRequest,
+  AuthorizationCodeExchangeResponse,
   EmailAuthLinkRequest,
   EmailPasswordRequest,
   MagicLinkSessionRequest,
-  NativeAuthorizationRequest,
-  NativeAuthorizationResponse,
-  NativeSessionRequest,
-  NativeSessionResponse,
   PasswordResetRequest,
   SocialAuthProvider,
   SocialAuthStatus,
@@ -87,14 +86,10 @@ export class AuthApi {
     return this.transport.json(`/v1/auth/${provider}/status`);
   }
 
-  nativeAuthorization(
-    provider: SocialAuthProvider,
-    input: Pick<NativeAuthorizationRequest, "codeChallenge">,
-  ): Promise<NativeAuthorizationResponse> {
-    return this.transport.json(`/v1/auth/${provider}/native/authorize`, { method: "POST", body: input });
-  }
-
-  async exchangeNative(provider: SocialAuthProvider, input: NativeSessionRequest): Promise<NativeSessionResponse> {
+  async exchangeAuthorizationCode(
+    provider: AuthProvider,
+    input: AuthorizationCodeExchangeRequest,
+  ): Promise<AuthorizationCodeExchangeResponse> {
     return this.withSession(
       this.transport.json(`/v1/auth/${provider}/native/session`, { method: "POST", body: input }),
     );

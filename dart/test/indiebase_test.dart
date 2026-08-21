@@ -121,23 +121,20 @@ void main() {
     );
   });
 
-  test('starts and completes app-handled Provider authorization', () async {
+  test('exchanges app-handled authorization codes and saves the session',
+      () async {
     final requests = <http.Request>[];
+    final githubVerifier = List.filled(43, 'v').join();
+    final teslaVerifier = List.filled(43, 't').join();
     final client = IndiebaseClient(
       baseUrl: 'https://app.example',
       apiKey: 'ib_pk_public',
       httpClient: MockClient((request) async {
         requests.add(request);
-        if (request.url.path.endsWith('/native/authorize')) {
-          return http.Response(
-            jsonEncode(
-                {'authorizationUrl': 'cyberdash://auth/callback?state=state'}),
-            200,
-          );
-        }
         return http.Response(
           jsonEncode({
-            'sessionToken': 'native-session',
+            'sessionToken':
+                requests.length == 1 ? 'github-session' : 'tesla-session',
             'providerAccessToken': 'provider-access',
             'user': {
               'id': 'user-1',
@@ -150,32 +147,32 @@ void main() {
       }),
     );
 
-    final authorization = await client.auth.nativeAuthorization(
-      SocialAuthProvider.github,
-      'challenge',
-    );
-    final session = await client.auth.exchangeNative(
-      SocialAuthProvider.github,
+    final session = await client.auth.exchangeAuthorizationCode(
+      AuthProvider.github,
       code: 'provider-code',
-      state: 'state',
-      codeVerifier: 'verifier',
+      codeVerifier: githubVerifier,
     );
-    await client.tesla.nativeAuthorization('challenge', TeslaRegion.europe);
+    expect(client.auth.sessionToken, 'github-session');
+    await client.tesla.exchangeAuthorizationCode(
+      code: 'tesla-code',
+      codeVerifier: teslaVerifier,
+      nonce: 'client-nonce',
+      region: TeslaRegion.europe,
+    );
 
-    expect(authorization.toString(), 'cyberdash://auth/callback?state=state');
     expect(session.providerAccessToken, 'provider-access');
-    expect(client.auth.sessionToken, 'native-session');
-    expect(requests.first.url.path, '/v1/auth/github/native/authorize');
-    expect(jsonDecode(requests.first.body), {'codeChallenge': 'challenge'});
-    expect(requests[1].url.path, '/v1/auth/github/native/session');
-    expect(jsonDecode(requests[1].body), {
+    expect(requests.first.url.path, '/v1/auth/github/native/session');
+    expect(jsonDecode(requests.first.body), {
       'code': 'provider-code',
-      'state': 'state',
-      'codeVerifier': 'verifier',
+      'codeVerifier': githubVerifier,
     });
-    expect(jsonDecode(requests[2].body), {
-      'codeChallenge': 'challenge',
+    expect(requests[1].url.path, '/v1/auth/tesla/native/session');
+    expect(jsonDecode(requests[1].body), {
+      'code': 'tesla-code',
+      'codeVerifier': teslaVerifier,
+      'nonce': 'client-nonce',
       'region': 'europe',
     });
+    expect(client.auth.sessionToken, 'tesla-session');
   });
 }

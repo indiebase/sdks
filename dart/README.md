@@ -42,28 +42,29 @@ final githubAuthorization = indiebase.auth.authorizationUrl(
 // Select the user's Tesla Fleet API region before opening OAuth.
 final teslaAuthorization = indiebase.tesla.authorizationUrl(TeslaRegion.europe);
 
-// Native flow: generate the S256 verifier/challenge in the app.
-final nativeAuthorization = await indiebase.auth.nativeAuthorization(
-  SocialAuthProvider.google,
-  codeChallenge,
-);
-final nativeSession = await indiebase.auth.exchangeNative(
-  SocialAuthProvider.google,
-  code: code,
-  state: state,
+// Native flow: the app creates and completes the Provider authorization
+// transaction with PKCE, then sends the returned code to Indiebase.
+final nativeSession = await indiebase.auth.exchangeAuthorizationCode(
+  AuthProvider.google,
+  code: providerCode,
   codeVerifier: codeVerifier,
+  nonce: nonce,
 );
 
-final nativeTeslaAuthorization = await indiebase.tesla.nativeAuthorization(
-  codeChallenge,
-  TeslaRegion.europe,
-);
-final nativeTeslaSession = await indiebase.tesla.exchangeNative(
-  code: code,
-  state: state,
+final nativeTeslaSession = await indiebase.tesla.exchangeAuthorizationCode(
+  code: providerCode,
   codeVerifier: codeVerifier,
+  nonce: nonce,
+  region: TeslaRegion.europe,
 );
 ```
+
+Hosted sign-in uses `authorizationUrl` and `exchangeHandoff`; Runtime owns its
+state, nonce, PKCE verifier, Provider callback, and one-time handoff. Native
+sign-in has no Indiebase authorization-start call: the app owns the Provider
+authorization transaction and submits only `code`, `codeVerifier`, the OIDC
+`nonce` when required, and Tesla `region` when selected. The SDK automatically
+saves the returned Indiebase Bearer session in memory.
 
 Pass a restored token as `sessionToken` when creating the client. Call
 `client.close()` when the client is no longer needed.

@@ -14,9 +14,10 @@ enum TeslaRegion {
 }
 
 class TeslaApi {
-  TeslaApi(this._transport);
+  TeslaApi(this._transport, this._auth);
 
   final RuntimeTransport _transport;
+  final AuthApi _auth;
 
   Uri authorizationUrl([TeslaRegion? region]) {
     final url = _transport.url('/v1/auth/tesla/authorize');
@@ -39,44 +40,19 @@ class TeslaApi {
     return result;
   }
 
-  Future<Uri> nativeAuthorization(
-    String codeChallenge, [
-    TeslaRegion? region,
-  ]) async {
-    final result = parseMap(
-      await _transport.json(
-        '/v1/auth/tesla/native/authorize',
-        method: 'POST',
-        body: {
-          'codeChallenge': codeChallenge,
-          if (region != null) 'region': region.value,
-        },
-      ),
-    );
-    return Uri.parse(parseString(result['authorizationUrl']));
-  }
-
-  Future<AppUserResponse> exchangeNative({
+  Future<AppUserResponse> exchangeAuthorizationCode({
     required String code,
-    required String state,
     required String codeVerifier,
-  }) async {
-    final result = AppUserResponse.fromJson(
-      parseMap(
-        await _transport.json(
-          '/v1/auth/tesla/native/session',
-          method: 'POST',
-          body: {
-            'code': code,
-            'state': state,
-            'codeVerifier': codeVerifier,
-          },
-        ),
-      ),
-    );
-    _transport.sessionToken = result.sessionToken ?? _transport.sessionToken;
-    return result;
-  }
+    required String nonce,
+    TeslaRegion? region,
+  }) =>
+      _auth.exchangeAuthorizationCode(
+        AuthProvider.tesla,
+        code: code,
+        codeVerifier: codeVerifier,
+        nonce: nonce,
+        region: region?.value,
+      );
 
   Future<http.Response> fleet(
     String path, {
