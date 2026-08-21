@@ -41,6 +41,28 @@ final githubAuthorization = indiebase.auth.authorizationUrl(
 
 // Select the user's Tesla Fleet API region before opening OAuth.
 final teslaAuthorization = indiebase.tesla.authorizationUrl(TeslaRegion.europe);
+
+// Native flow: generate the S256 verifier/challenge in the app.
+final nativeAuthorization = await indiebase.auth.nativeAuthorization(
+  SocialAuthProvider.google,
+  codeChallenge,
+);
+final nativeSession = await indiebase.auth.exchangeNative(
+  SocialAuthProvider.google,
+  code: code,
+  state: state,
+  codeVerifier: codeVerifier,
+);
+
+final nativeTeslaAuthorization = await indiebase.tesla.nativeAuthorization(
+  codeChallenge,
+  TeslaRegion.europe,
+);
+final nativeTeslaSession = await indiebase.tesla.exchangeNative(
+  code: code,
+  state: state,
+  codeVerifier: codeVerifier,
+);
 ```
 
 Pass a restored token as `sessionToken` when creating the client. Call

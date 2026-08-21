@@ -39,6 +39,45 @@ class TeslaApi {
     return result;
   }
 
+  Future<Uri> nativeAuthorization(
+    String codeChallenge, [
+    TeslaRegion? region,
+  ]) async {
+    final result = parseMap(
+      await _transport.json(
+        '/v1/auth/tesla/native/authorize',
+        method: 'POST',
+        body: {
+          'codeChallenge': codeChallenge,
+          if (region != null) 'region': region.value,
+        },
+      ),
+    );
+    return Uri.parse(parseString(result['authorizationUrl']));
+  }
+
+  Future<AppUserResponse> exchangeNative({
+    required String code,
+    required String state,
+    required String codeVerifier,
+  }) async {
+    final result = AppUserResponse.fromJson(
+      parseMap(
+        await _transport.json(
+          '/v1/auth/tesla/native/session',
+          method: 'POST',
+          body: {
+            'code': code,
+            'state': state,
+            'codeVerifier': codeVerifier,
+          },
+        ),
+      ),
+    );
+    _transport.sessionToken = result.sessionToken ?? _transport.sessionToken;
+    return result;
+  }
+
   Future<http.Response> fleet(
     String path, {
     String method = 'GET',

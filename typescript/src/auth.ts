@@ -4,6 +4,10 @@ import type {
   EmailAuthLinkRequest,
   EmailPasswordRequest,
   MagicLinkSessionRequest,
+  NativeAuthorizationRequest,
+  NativeAuthorizationResponse,
+  NativeSessionRequest,
+  NativeSessionResponse,
   PasswordResetRequest,
   SocialAuthProvider,
   SocialAuthStatus,
@@ -83,6 +87,19 @@ export class AuthApi {
     return this.transport.json(`/v1/auth/${provider}/status`);
   }
 
+  nativeAuthorization(
+    provider: SocialAuthProvider,
+    input: Pick<NativeAuthorizationRequest, "codeChallenge">,
+  ): Promise<NativeAuthorizationResponse> {
+    return this.transport.json(`/v1/auth/${provider}/native/authorize`, { method: "POST", body: input });
+  }
+
+  async exchangeNative(provider: SocialAuthProvider, input: NativeSessionRequest): Promise<NativeSessionResponse> {
+    return this.withSession(
+      this.transport.json(`/v1/auth/${provider}/native/session`, { method: "POST", body: input }),
+    );
+  }
+
   async exchangeHandoff(provider: SocialAuthProvider, code: string): Promise<AppUserResponse> {
     return this.withSession(
       this.transport.json(`/v1/auth/${provider}/session`, {
@@ -97,7 +114,7 @@ export class AuthApi {
     this.transport.setSessionToken(undefined);
   }
 
-  private async withSession(response: Promise<AppUserResponse>): Promise<AppUserResponse> {
+  private async withSession<T extends AppUserResponse>(response: Promise<T>): Promise<T> {
     const result = await response;
     if (result.sessionToken) this.transport.setSessionToken(result.sessionToken);
     return result;

@@ -220,7 +220,11 @@ describe("IndiebaseClient", () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValueOnce(
-        Response.json({ sessionToken: "social-session", user: { id: "user-1", email: null, emailVerified: false } }),
+        Response.json({
+          sessionToken: "social-session",
+          providerAccessToken: "provider-access",
+          user: { id: "user-1", email: null, emailVerified: false },
+        }),
       )
       .mockResolvedValueOnce(Response.json({ user: { id: "user-1", email: null, emailVerified: false } }));
     const client = new IndiebaseClient({
@@ -233,7 +237,9 @@ describe("IndiebaseClient", () => {
     expect(client.auth.authorizationUrl("apple")).toBe("https://app.example/v1/auth/apple/authorize");
     expect(client.auth.authorizationUrl("github")).toBe("https://app.example/v1/auth/github/authorize");
     expect(client.auth.authorizationUrl("x")).toBe("https://app.example/v1/auth/x/authorize");
-    await client.auth.exchangeHandoff("apple", "one-time-code");
+    await expect(client.auth.exchangeHandoff("apple", "one-time-code")).resolves.toMatchObject({
+      providerAccessToken: "provider-access",
+    });
     await client.auth.me();
 
     expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/apple/session");
@@ -242,6 +248,51 @@ describe("IndiebaseClient", () => {
       body: JSON.stringify({ code: "one-time-code", sessionTransport: "bearer" }),
     });
     expect(new Headers(fetch.mock.calls[1]![1]?.headers).get("Authorization")).toBe("Bearer social-session");
+  });
+
+  it("starts and completes app-handled Provider authorization", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ authorizationUrl: "https://github.com/login/oauth/authorize?state=state" }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({
+          sessionToken: "native-session",
+          providerAccessToken: "provider-access",
+          user: { id: "user-1", email: "native@example.com", emailVerified: true },
+        }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ authorizationUrl: "https://auth.tesla.com/oauth2/v3/authorize?state=state" }),
+      );
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, apiKey: "ib_pk_public" });
+
+    await expect(client.auth.nativeAuthorization("github", { codeChallenge: "challenge" })).resolves.toEqual({
+      authorizationUrl: "https://github.com/login/oauth/authorize?state=state",
+    });
+    await expect(
+      client.auth.exchangeNative("github", {
+        code: "provider-code",
+        state: "state",
+        codeVerifier: "verifier",
+      }),
+    ).resolves.toMatchObject({ sessionToken: "native-session", providerAccessToken: "provider-access" });
+    await client.tesla.nativeAuthorization("challenge", "europe");
+
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/auth/github/native/authorize");
+    expect(fetch.mock.calls[0]![1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ codeChallenge: "challenge" }),
+    });
+    expect(fetch.mock.calls[1]![0]).toBe("https://app.example/v1/auth/github/native/session");
+    expect(fetch.mock.calls[1]![1]).toMatchObject({
+      body: JSON.stringify({ code: "provider-code", state: "state", codeVerifier: "verifier" }),
+    });
+    expect(fetch.mock.calls[2]![1]).toMatchObject({
+      body: JSON.stringify({ codeChallenge: "challenge", region: "europe" }),
+    });
+    expect(client.auth.sessionToken).toBe("native-session");
   });
 
   it("verifies store purchases and reads the resulting access", async () => {

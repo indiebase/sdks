@@ -120,4 +120,62 @@ void main() {
       'https://app.example/v1/auth/x/authorize',
     );
   });
+
+  test('starts and completes app-handled Provider authorization', () async {
+    final requests = <http.Request>[];
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      apiKey: 'ib_pk_public',
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path.endsWith('/native/authorize')) {
+          return http.Response(
+            jsonEncode(
+                {'authorizationUrl': 'cyberdash://auth/callback?state=state'}),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'sessionToken': 'native-session',
+            'providerAccessToken': 'provider-access',
+            'user': {
+              'id': 'user-1',
+              'email': 'native@example.com',
+              'emailVerified': true,
+            },
+          }),
+          200,
+        );
+      }),
+    );
+
+    final authorization = await client.auth.nativeAuthorization(
+      SocialAuthProvider.github,
+      'challenge',
+    );
+    final session = await client.auth.exchangeNative(
+      SocialAuthProvider.github,
+      code: 'provider-code',
+      state: 'state',
+      codeVerifier: 'verifier',
+    );
+    await client.tesla.nativeAuthorization('challenge', TeslaRegion.europe);
+
+    expect(authorization.toString(), 'cyberdash://auth/callback?state=state');
+    expect(session.providerAccessToken, 'provider-access');
+    expect(client.auth.sessionToken, 'native-session');
+    expect(requests.first.url.path, '/v1/auth/github/native/authorize');
+    expect(jsonDecode(requests.first.body), {'codeChallenge': 'challenge'});
+    expect(requests[1].url.path, '/v1/auth/github/native/session');
+    expect(jsonDecode(requests[1].body), {
+      'code': 'provider-code',
+      'state': 'state',
+      'codeVerifier': 'verifier',
+    });
+    expect(jsonDecode(requests[2].body), {
+      'codeChallenge': 'challenge',
+      'region': 'europe',
+    });
+  });
 }

@@ -1,4 +1,10 @@
-import type { AppUserResponse, TeslaRegion } from "@indiebase/contracts";
+import type {
+  AppUserResponse,
+  NativeAuthorizationResponse,
+  NativeSessionRequest,
+  NativeSessionResponse,
+  TeslaRegion,
+} from "@indiebase/contracts";
 
 import type { RuntimeTransport } from "./transport";
 
@@ -19,6 +25,22 @@ export class TeslaApi {
       body: { code, sessionTransport: this.transport.sessionTransport },
     });
     if (result.sessionToken) this.transport.setSessionToken(result.sessionToken);
+    return result;
+  }
+
+  nativeAuthorization(codeChallenge: string, region?: TeslaRegion): Promise<NativeAuthorizationResponse> {
+    return this.transport.json("/v1/auth/tesla/native/authorize", {
+      method: "POST",
+      body: { codeChallenge, ...(region ? { region } : {}) },
+    });
+  }
+
+  async exchangeNative(input: NativeSessionRequest): Promise<NativeSessionResponse> {
+    const result = await this.transport.json<NativeSessionResponse>("/v1/auth/tesla/native/session", {
+      method: "POST",
+      body: input,
+    });
+    this.transport.setSessionToken(result.sessionToken);
     return result;
   }
 

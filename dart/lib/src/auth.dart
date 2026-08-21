@@ -73,6 +73,32 @@ class AuthApi {
         parseMap(await _transport.json('/v1/auth/${provider.name}/status')),
       );
 
+  Future<Uri> nativeAuthorization(
+    SocialAuthProvider provider,
+    String codeChallenge,
+  ) async {
+    final result = parseMap(
+      await _transport.json(
+        '/v1/auth/${provider.name}/native/authorize',
+        method: 'POST',
+        body: {'codeChallenge': codeChallenge},
+      ),
+    );
+    return Uri.parse(parseString(result['authorizationUrl']));
+  }
+
+  Future<AppUserResponse> exchangeNative(
+    SocialAuthProvider provider, {
+    required String code,
+    required String state,
+    required String codeVerifier,
+  }) =>
+      _session('/v1/auth/${provider.name}/native/session', {
+        'code': code,
+        'state': state,
+        'codeVerifier': codeVerifier,
+      });
+
   Future<AppUserResponse> exchangeHandoff(
     SocialAuthProvider provider,
     String code,
@@ -150,12 +176,16 @@ class AppUserResponse {
     required this.user,
     this.sessionToken,
     this.emailVerification,
+    this.providerAccessToken,
+    this.providerRefreshToken,
   });
 
   factory AppUserResponse.fromJson(Map<String, Object?> json) =>
       AppUserResponse(
         user: AppUser.fromJson(parseMap(json['user'])),
         sessionToken: parseOptionalString(json['sessionToken']),
+        providerAccessToken: parseOptionalString(json['providerAccessToken']),
+        providerRefreshToken: parseOptionalString(json['providerRefreshToken']),
         emailVerification: json['emailVerification'] == null
             ? null
             : EmailVerificationDelivery.fromJson(
@@ -165,6 +195,8 @@ class AppUserResponse {
   final AppUser user;
   final String? sessionToken;
   final EmailVerificationDelivery? emailVerification;
+  final String? providerAccessToken;
+  final String? providerRefreshToken;
 }
 
 class SocialAuthStatus {
