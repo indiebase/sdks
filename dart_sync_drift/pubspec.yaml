@@ -1,0 +1,16 @@
+name: indiebase_sync_drift
+description: Optional Drift store adapter for the Indiebase sync engine.
+version: 0.0.1-alpha.1
+publish_to: none
+repository: https://github.com/han9088/indiebase3/tree/worker/sdks/dart_sync_drift
+
+environment:
+  sdk: ">=3.10.0 <4.0.0"
+
+dependencies:
+  drift: ^2.34.3
+  indiebase:
+    path: ../dart
+
+dev_dependencies:
+  test: ^1.25.0

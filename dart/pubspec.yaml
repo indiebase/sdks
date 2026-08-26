@@ -1,6 +1,6 @@
 name: indiebase
 description: Flutter client SDK for Indiebase Project Runtime APIs.
-version: 0.0.1-alpha.3
+version: 0.0.1-alpha.4
 publish_to: none
 repository: https://github.com/han9088/indiebase3/tree/worker/sdks/dart
 

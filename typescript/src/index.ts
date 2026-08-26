@@ -5,8 +5,17 @@ export type {
   AuthorizationCodeExchangeRequest,
   AuthorizationCodeExchangeResponse,
   AuthorizationUrlOptions,
+  JsonObject,
+  JsonValue,
+  SyncChange,
+  SyncExchangeRequest,
+  SyncExchangeResponse,
+  SyncMutation,
+  SyncMutationResult,
+  SyncMutationStatus,
   TeslaRegion,
 } from "@indiebase/contracts";
+export { SyncApi, syncMaxMutationsPerExchange } from "./sync";
 export type { ExtensionJsonRequest } from "./extension";
 export type { GooglePurchase, MockPurchase } from "./iap";
 export type { StorageObject } from "./storage";

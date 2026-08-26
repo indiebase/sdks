@@ -168,6 +168,24 @@ describe("IndiebaseClient", () => {
     expect(error).toMatchObject({ code: "invalid_credentials", status: 401, message: "Invalid email or password" });
   });
 
+  it("preserves Retry-After seconds on SDK errors", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        Response.json(
+          { error: { code: "rate_limited", message: "Try again later" } },
+          { status: 429, headers: { "Retry-After": "60" } },
+        ),
+      );
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch });
+
+    await expect(client.sync.exchange("trips", { cursor: null, mutations: [] })).rejects.toMatchObject({
+      code: "rate_limited",
+      status: 429,
+      retryAfterSeconds: 60,
+    });
+  });
+
   it("normalizes invalid JSON responses into an SDK error", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response("not-json"));
     const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch });
@@ -213,6 +231,45 @@ describe("IndiebaseClient", () => {
     expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ includeOffline: true }) });
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer opaque-session");
     expect(new Headers(init?.headers).get("X-Indiebase-Key")).toBe("ib_pk_public");
+  });
+
+  it("exchanges an opaque cursor and mutations through the sync domain", async () => {
+    const response = {
+      mutationResults: [],
+      changes: [],
+      nextCursor: "opaque-cursor",
+      hasMore: false,
+      idempotencyWindowSeconds: 2592000,
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(response));
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      fetch,
+      apiKey: "ib_pk_public",
+      sessionToken: "opaque-session",
+    });
+
+    await expect(client.sync.exchange("trips", { cursor: null, mutations: [] })).resolves.toEqual(response);
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/sync/trips");
+    expect(fetch.mock.calls[0]![1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ cursor: null, mutations: [] }),
+    });
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("Authorization")).toBe("Bearer opaque-session");
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("X-Indiebase-Key")).toBe("ib_pk_public");
+    expect(() => client.sync.exchange("../users", { cursor: null, mutations: [] })).toThrow(TypeError);
+    expect(() =>
+      client.sync.exchange("trips", {
+        cursor: null,
+        mutations: Array.from({ length: 7 }, (_, index) => ({
+          mutationId: `mutation-${index}`,
+          recordId: `trip-${index}`,
+          operation: "put" as const,
+          baseRevision: 0,
+          payload: { index },
+        })),
+      }),
+    ).toThrow(RangeError);
   });
 
   it("starts social authorization and exchanges the one-time handoff", async () => {

@@ -11,12 +11,14 @@ export interface RuntimeTransportOptions {
 export class IndiebaseError extends Error {
   readonly code: string;
   readonly status: number;
+  readonly retryAfterSeconds: number | undefined;
 
-  constructor(message: string, code: string, status: number) {
+  constructor(message: string, code: string, status: number, retryAfterSeconds?: number) {
     super(message);
     this.name = "IndiebaseError";
     this.code = code;
     this.status = status;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -104,7 +106,14 @@ async function toIndiebaseError(response: Response): Promise<IndiebaseError> {
     error?.message ?? `Indiebase request failed with status ${response.status}`,
     error?.code ?? "request_failed",
     response.status,
+    parseRetryAfterSeconds(response.headers.get("Retry-After")),
   );
+}
+
+function parseRetryAfterSeconds(value: string | null): number | undefined {
+  if (value === null || !/^\d+$/u.test(value)) return undefined;
+  const seconds = Number(value);
+  return Number.isSafeInteger(seconds) ? seconds : undefined;
 }
 
 function isApiError(value: unknown): value is ApiError {

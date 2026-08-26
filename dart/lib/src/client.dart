@@ -5,6 +5,7 @@ import 'extension.dart';
 import 'iap.dart';
 import 'payments.dart';
 import 'storage.dart';
+import 'sync.dart';
 import 'tesla.dart';
 import 'transport.dart';
 
@@ -25,6 +26,7 @@ class IndiebaseClient {
     iap = IapApi(_transport);
     payments = PaymentsApi(_transport);
     storage = StorageApi(_transport);
+    sync = SyncApi(_transport);
     tesla = TeslaApi(_transport);
   }
 
@@ -34,6 +36,7 @@ class IndiebaseClient {
   late final IapApi iap;
   late final PaymentsApi payments;
   late final StorageApi storage;
+  late final SyncApi sync;
   late final TeslaApi tesla;
 
   Future<HealthResponse> health() async {

@@ -3,11 +3,17 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class IndiebaseError implements Exception {
-  const IndiebaseError(this.message, this.code, this.status);
+  const IndiebaseError(
+    this.message,
+    this.code,
+    this.status, {
+    this.retryAfterSeconds,
+  });
 
   final String message;
   final String code;
   final int status;
+  final int? retryAfterSeconds;
 
   @override
   String toString() => 'IndiebaseError($status, $code): $message';
@@ -108,12 +114,14 @@ class RuntimeTransport {
         parseString(error['message']),
         parseString(error['code']),
         response.statusCode,
+        retryAfterSeconds: _retryAfterSeconds(response),
       );
     } on Object {
       return IndiebaseError(
         'Indiebase request failed with status ${response.statusCode}',
         'request_failed',
         response.statusCode,
+        retryAfterSeconds: _retryAfterSeconds(response),
       );
     }
   }
@@ -121,6 +129,18 @@ class RuntimeTransport {
   void close() {
     if (_ownsClient) _client.close();
   }
+}
+
+int? _retryAfterSeconds(http.Response response) {
+  String? value;
+  for (final header in response.headers.entries) {
+    if (header.key.toLowerCase() == 'retry-after') {
+      value = header.value;
+      break;
+    }
+  }
+  final seconds = value == null ? null : int.tryParse(value);
+  return seconds != null && seconds >= 0 ? seconds : null;
 }
 
 String _normalizeBaseUrl(String value) {

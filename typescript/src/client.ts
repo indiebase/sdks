@@ -5,6 +5,7 @@ import { ExtensionApi } from "./extension";
 import { IapApi } from "./iap";
 import { PaymentsApi } from "./payments";
 import { StorageApi } from "./storage";
+import { SyncApi } from "./sync";
 import { TeslaApi } from "./tesla";
 import { IndiebaseError, RuntimeTransport, type RuntimeTransportOptions } from "./transport";
 
@@ -16,6 +17,7 @@ export class IndiebaseClient {
   readonly iap: IapApi;
   readonly payments: PaymentsApi;
   readonly storage: StorageApi;
+  readonly sync: SyncApi;
   readonly tesla: TeslaApi;
   readonly #transport: RuntimeTransport;
 
@@ -26,6 +28,7 @@ export class IndiebaseClient {
     this.iap = new IapApi(this.#transport);
     this.payments = new PaymentsApi(this.#transport);
     this.storage = new StorageApi(this.#transport);
+    this.sync = new SyncApi(this.#transport);
     this.tesla = new TeslaApi(this.#transport);
   }
 
