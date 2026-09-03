@@ -2,6 +2,46 @@ import { describe, expect, it, vi } from "vitest";
 
 import { IndiebaseClient, IndiebaseError } from "../src/index";
 
+it.each(["apple", "google", "github", "x", "tesla"] as const)(
+  "refreshes %s token copies with the current opaque session",
+  async (provider) => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({
+          refreshed: true,
+          providerAccessToken: "new-access",
+          providerRefreshToken: "new-refresh",
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ refreshed: true }))
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            error: { code: "tesla_reauthorization_required", message: "Tesla authorization must be renewed" },
+          },
+          { status: 401 },
+        ),
+      );
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", sessionToken: "opaque-session", fetch });
+
+    await expect(client.auth.refreshProviderTokens(provider)).resolves.toEqual({
+      refreshed: true,
+      providerAccessToken: "new-access",
+      providerRefreshToken: "new-refresh",
+    });
+    expect(fetch.mock.calls[0]![0]).toBe(`https://app.example/v1/auth/${provider}/refresh`);
+    expect(fetch.mock.calls[0]![1]?.method).toBe("POST");
+    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("Authorization")).toBe("Bearer opaque-session");
+    await expect(client.auth.refreshProviderTokens(provider)).resolves.toEqual({ refreshed: true });
+    await expect(client.auth.refreshProviderTokens(provider)).rejects.toMatchObject({
+      code: "tesla_reauthorization_required",
+      status: 401,
+    });
+    expect(client.auth.sessionToken).toBe("opaque-session");
+  },
+);
+
 describe("IndiebaseClient", () => {
   it("reads the project health endpoint", async () => {
     const fetch = vi

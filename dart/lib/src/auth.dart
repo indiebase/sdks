@@ -107,6 +107,13 @@ class AuthApi {
     _transport.sessionToken = null;
   }
 
+  Future<ProviderTokenRefreshResponse> refreshProviderTokens(
+          AuthProvider provider) async =>
+      ProviderTokenRefreshResponse.fromJson(
+        parseMap(await _transport.json('/v1/auth/${provider.name}/refresh',
+            method: 'POST')),
+      );
+
   Future<void> _accepted(String path, String email) async {
     final result = parseMap(
       await _transport.json(path, method: 'POST', body: {'email': email}),
@@ -130,6 +137,25 @@ class AuthApi {
     _transport.sessionToken = result.sessionToken ?? _transport.sessionToken;
     return result;
   }
+}
+
+class ProviderTokenRefreshResponse {
+  const ProviderTokenRefreshResponse({
+    required this.refreshed,
+    this.providerAccessToken,
+    this.providerRefreshToken,
+  });
+
+  factory ProviderTokenRefreshResponse.fromJson(Map<String, Object?> json) =>
+      ProviderTokenRefreshResponse(
+        refreshed: parseBool(json['refreshed']),
+        providerAccessToken: parseOptionalString(json['providerAccessToken']),
+        providerRefreshToken: parseOptionalString(json['providerRefreshToken']),
+      );
+
+  final bool refreshed;
+  final String? providerAccessToken;
+  final String? providerRefreshToken;
 }
 
 enum AuthProvider { apple, github, google, x, tesla }

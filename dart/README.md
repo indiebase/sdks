@@ -100,6 +100,30 @@ final session = await indiebase.auth.exchangeAuthorizationCode(
 Tesla 需要同时传入选择的 Fleet API region。所有 Provider 登录都在 `auth` 下；
 `tesla` namespace 只包含 Tesla Fleet API 调用。
 
+### Provider Token 刷新
+
+```dart
+final result = await indiebase.auth.refreshProviderTokens(AuthProvider.tesla);
+if (result.providerAccessToken != null) {
+  await secureStorage.write(key: 'tesla_access_token', value: result.providerAccessToken);
+}
+if (result.providerRefreshToken != null) {
+  await secureStorage.write(key: 'tesla_refresh_token', value: result.providerRefreshToken);
+}
+```
+
+支持 Apple、Google、GitHub、X 和 Tesla。使用当前 Indiebase Session 调用
+`POST /v1/auth/:provider/refresh`，无需上传 Provider refresh token。
+Runtime 先保存刷新后的凭据，再按对应 Provider 的 `returnAccessToken`、`returnRefreshToken`
+独立开关返回 token 副本；均关闭时只有 `refreshed: true`，token 字段为 `null`。
+此操作不续期 Indiebase Session。App 直连 Fleet 时自行更新内存和安全存储中的 token，
+SDK 不自动调度刷新。缺少或失效的 refresh token 返回 `401 provider_reauthorization_required`；Tesla 保留
+`tesla_reauthorization_required` / `tesla_authorization_required` 错误码。需重新完成 Provider 授权。
+社交 Provider 临时故障返回 `502 provider_refresh_failed`，保留现有 Grant，允许重试。
+Google 授权需 `access_type=offline`，X 需 `offline.access`；Hosted Flow 自动请求，Native Flow 由 App 请求。
+GitHub 需使用会签发 refresh token 的应用配置。旧授权没有 refresh token 时，须重新取得离线授权
+（Google 可能需要 `prompt=consent`）。此接口需要部署包含本改动的 Project Runtime。
+
 ## 用户数据同步
 
 同步前必须在 Console 的 Project **Sync** 页面启用模块并创建 collection，例如

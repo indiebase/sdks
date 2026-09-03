@@ -10,6 +10,7 @@ import type {
   EmailPasswordRequest,
   MagicLinkSessionRequest,
   PasswordResetRequest,
+  ProviderTokenRefreshResponse,
   VerifyEmailRequest,
 } from "@indiebase/contracts";
 
@@ -109,6 +110,10 @@ export class AuthApi {
   async logout(): Promise<void> {
     await this.transport.request("/v1/auth/logout", { method: "POST" });
     this.transport.setSessionToken(undefined);
+  }
+
+  refreshProviderTokens(provider: AuthProvider): Promise<ProviderTokenRefreshResponse> {
+    return this.transport.json(`/v1/auth/${provider}/refresh`, { method: "POST" });
   }
 
   private async withSession<T extends AppUserResponse>(response: Promise<T>): Promise<T> {

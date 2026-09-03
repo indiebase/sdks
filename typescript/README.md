@@ -33,6 +33,30 @@ if (result.sessionToken) {
 }
 ```
 
+## Provider Token 刷新
+
+```ts
+const result = await indiebase.auth.refreshProviderTokens("tesla");
+if (result.providerAccessToken) {
+  await secureStorage.set("tesla_access_token", result.providerAccessToken);
+}
+if (result.providerRefreshToken) {
+  await secureStorage.set("tesla_refresh_token", result.providerRefreshToken);
+}
+```
+
+支持 Apple、Google、GitHub、X 和 Tesla。使用当前 Indiebase Session 调用
+`POST /v1/auth/:provider/refresh`，无需上传 Provider refresh token。
+Runtime 先保存刷新后的凭据，再按对应 Provider 的 `returnAccessToken`、`returnRefreshToken`
+独立开关返回 token 副本；均关闭时只返回 `{ refreshed: true }`。此操作不续期 Indiebase Session。
+App 直连 Fleet 时自行更新内存和安全存储中的 token，SDK 不自动调度刷新。
+缺少或失效的 refresh token 返回 `401 provider_reauthorization_required`；Tesla 保留
+`tesla_reauthorization_required` / `tesla_authorization_required` 错误码。需重新完成 Provider 授权。
+社交 Provider 临时故障返回 `502 provider_refresh_failed`，保留现有 Grant，允许重试。
+Google 授权需 `access_type=offline`，X 需 `offline.access`；Hosted Flow 自动请求，Native Flow 由 App 请求。
+GitHub 需使用会签发 refresh token 的应用配置。旧授权没有 refresh token 时，须重新取得离线授权
+（Google 可能需要 `prompt=consent`）。此接口需要部署包含本改动的 Project Runtime。
+
 ## 用户数据同步
 
 TypeScript SDK 提供轻量的 exchange contract，不接管应用数据库或同步调度：

@@ -6,6 +6,58 @@ import 'package:indiebase/indiebase.dart';
 import 'package:test/test.dart';
 
 void main() {
+  for (final provider in AuthProvider.values) {
+    test('refreshes ${provider.name} tokens with the current opaque session',
+        () async {
+      var calls = 0;
+      final client = IndiebaseClient(
+        baseUrl: 'https://app.example',
+        sessionToken: 'opaque-session',
+        httpClient: MockClient((request) async {
+          expect(request.url.path, '/v1/auth/${provider.name}/refresh');
+          expect(request.method, 'POST');
+          expect(request.headers['authorization'], 'Bearer opaque-session');
+          calls++;
+          if (calls == 3) {
+            return http.Response(
+                jsonEncode({
+                  'error': {
+                    'code': 'tesla_reauthorization_required',
+                    'message': 'Tesla authorization must be renewed',
+                  },
+                }),
+                401);
+          }
+          return http.Response(
+              jsonEncode({
+                'refreshed': true,
+                if (calls == 1) 'providerAccessToken': 'new-access',
+                if (calls == 1) 'providerRefreshToken': 'new-refresh',
+              }),
+              200);
+        }),
+      );
+
+      final result = await client.auth.refreshProviderTokens(provider);
+      expect(result.refreshed, isTrue);
+      expect(result.providerAccessToken, 'new-access');
+      expect(result.providerRefreshToken, 'new-refresh');
+      final hidden = await client.auth.refreshProviderTokens(provider);
+      expect(hidden.refreshed, isTrue);
+      expect(hidden.providerAccessToken, isNull);
+      expect(hidden.providerRefreshToken, isNull);
+      await expectLater(
+          client.auth.refreshProviderTokens(provider),
+          throwsA(
+            isA<IndiebaseError>()
+                .having((error) => error.code, 'code',
+                    'tesla_reauthorization_required')
+                .having((error) => error.status, 'status', 401),
+          ));
+      expect(client.auth.sessionToken, 'opaque-session');
+    });
+  }
+
   test('keeps the opaque session and sends both credentials', () async {
     final requests = <http.Request>[];
     final client = IndiebaseClient(

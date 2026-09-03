@@ -14,6 +14,7 @@ export type {
   SyncMutationResult,
   SyncMutationStatus,
   TeslaRegion,
+  ProviderTokenRefreshResponse,
 } from "@indiebase/contracts";
 export { SyncApi, syncMaxMutationsPerExchange } from "./sync";
 export type { ExtensionJsonRequest } from "./extension";
