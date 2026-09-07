@@ -13,19 +13,20 @@
 
 ## 安装
 
-两个 package 必须固定到同一仓库 revision：
+两个 package 必须固定到同一个 commit SHA。不要在这里使用分支名；Pub 会把本 package
+内部的同仓库路径依赖固定到具体 commit，并拒绝与分支引用混用：
 
 ```yaml
 dependencies:
   indiebase:
     git:
       url: https://github.com/han9088/indiebase3.git
-      ref: worker
+      ref: f9dfb0db4326973ec9e3ebda8d0a6f10d67c898e
       path: sdks/dart
   indiebase_sync_drift:
     git:
       url: https://github.com/han9088/indiebase3.git
-      ref: worker
+      ref: f9dfb0db4326973ec9e3ebda8d0a6f10d67c898e
       path: sdks/dart_sync_drift
 ```
 
