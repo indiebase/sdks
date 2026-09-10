@@ -42,6 +42,9 @@ final indiebase = IndiebaseClient(
 final health = await indiebase.health();
 ```
 
+认证成功后，SDK 默认异步上报系统 Locale 地区、设备类型和操作系统，用于内置用户报表；不读取
+IP 地区、GPS 或设备 ID。创建 Client 时传入 `collectClientContext: false` 可关闭。
+
 如果传入了自有 `http.Client`，生命周期由应用管理；否则在不再使用 SDK 时调用
 `indiebase.close()`。
 

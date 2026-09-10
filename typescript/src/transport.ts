@@ -1,11 +1,14 @@
 import type { ApiError, SessionTransport } from "@indiebase/contracts";
 
+import { detectClientContext } from "./client-context";
+
 export interface RuntimeTransportOptions {
   baseUrl: string;
   apiKey?: string;
   fetch?: typeof fetch;
   sessionToken?: string;
   sessionTransport?: SessionTransport;
+  collectClientContext?: boolean;
 }
 
 export class IndiebaseError extends Error {
@@ -27,7 +30,10 @@ export class RuntimeTransport {
   readonly #baseUrl: string;
   readonly #apiKey: string | undefined;
   readonly #fetch: typeof fetch;
+  readonly #collectClientContext: boolean;
   #sessionToken: string | undefined;
+  #clientContextRecorded = false;
+  #clientContextRequest: Promise<void> | undefined;
 
   constructor({
     baseUrl,
@@ -35,11 +41,13 @@ export class RuntimeTransport {
     fetch: fetchImplementation = globalThis.fetch,
     sessionToken,
     sessionTransport,
+    collectClientContext = true,
   }: RuntimeTransportOptions) {
     this.#baseUrl = normalizeBaseUrl(baseUrl);
     this.#apiKey = apiKey;
     this.#fetch = fetchImplementation;
     this.#sessionToken = sessionToken;
+    this.#collectClientContext = collectClientContext;
     this.sessionTransport = sessionTransport ?? (sessionToken ? "bearer" : "cookie");
   }
 
@@ -48,7 +56,23 @@ export class RuntimeTransport {
   }
 
   setSessionToken(token: string | undefined): void {
+    if (token !== this.#sessionToken) this.#clientContextRecorded = false;
     this.#sessionToken = token;
+  }
+
+  recordClientContext(): void {
+    if (!this.#collectClientContext || this.#clientContextRecorded || this.#clientContextRequest) return;
+    const context = detectClientContext();
+    if (!context) return;
+
+    this.#clientContextRequest = this.json("/v1/auth/client-context", { method: "PUT", body: context })
+      .then(() => {
+        this.#clientContextRecorded = true;
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.#clientContextRequest = undefined;
+      });
   }
 
   url(path: string): string {

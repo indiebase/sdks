@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { IndiebaseClient, IndiebaseError } from "../src/index";
+
+afterEach(() => vi.unstubAllGlobals());
 
 it.each(["apple", "google", "github", "x", "tesla"] as const)(
   "refreshes %s token copies with the current opaque session",
@@ -328,6 +330,7 @@ describe("IndiebaseClient", () => {
       fetch,
       apiKey: "ib_pk_public",
       sessionTransport: "bearer",
+      collectClientContext: false,
     });
 
     expect(client.auth.authorizationUrl("apple")).toBe("https://app.example/v1/auth/apple/authorize");
@@ -366,7 +369,12 @@ describe("IndiebaseClient", () => {
           user: { id: "user-1", email: null, emailVerified: false },
         }),
       );
-    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, apiKey: "ib_pk_public" });
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      fetch,
+      apiKey: "ib_pk_public",
+      collectClientContext: false,
+    });
 
     await expect(
       client.auth.exchangeAuthorizationCode("github", {
@@ -490,5 +498,52 @@ describe("IndiebaseClient", () => {
 
     expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/payments/paddle/config");
     expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("X-Indiebase-Key")).toBe("ib_pk_public");
+  });
+
+  it("reports device context after authentication and supports opting out", async () => {
+    vi.stubGlobal("navigator", {
+      language: "zh-CN",
+      maxTouchPoints: 0,
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    });
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) =>
+      String(input).endsWith("/v1/auth/client-context")
+        ? new Response(null, { status: 204 })
+        : Response.json({
+            sessionToken: "opaque-session",
+            user: { id: "user-1", email: "dev@example.com", emailVerified: true },
+          }),
+    );
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, sessionTransport: "bearer" });
+
+    await client.auth.login({ email: "dev@example.com", password: "long-enough-password" });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+
+    const contextCall = fetch.mock.calls.find(([input]) => String(input).endsWith("/v1/auth/client-context"));
+    expect(contextCall?.[1]).toMatchObject({
+      method: "PUT",
+      body: JSON.stringify({
+        deviceType: "desktop",
+        operatingSystem: "macos",
+        sdk: "javascript",
+        regionCode: "CN",
+      }),
+    });
+
+    const optedOutFetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      Response.json({
+        sessionToken: "opaque-session",
+        user: { id: "user-1", email: "dev@example.com", emailVerified: true },
+      }),
+    );
+    const optedOut = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      fetch: optedOutFetch,
+      sessionTransport: "bearer",
+      collectClientContext: false,
+    });
+    await optedOut.auth.login({ email: "dev@example.com", password: "long-enough-password" });
+    await Promise.resolve();
+    expect(optedOutFetch).toHaveBeenCalledTimes(1);
   });
 });

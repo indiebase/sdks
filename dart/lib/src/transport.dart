@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'client_context.dart';
+
 class IndiebaseError implements Exception {
   const IndiebaseError(
     this.message,
@@ -25,16 +27,53 @@ class RuntimeTransport {
     required this.apiKey,
     required String? sessionToken,
     http.Client? client,
+    this.collectClientContext = true,
   })  : baseUrl = _normalizeBaseUrl(baseUrl),
-        sessionToken = sessionToken,
+        _sessionToken = sessionToken,
         _client = client ?? http.Client(),
         _ownsClient = client == null;
 
   final String baseUrl;
   final String? apiKey;
+  final bool collectClientContext;
   final http.Client _client;
   final bool _ownsClient;
-  String? sessionToken;
+  String? _sessionToken;
+  bool _clientContextRecorded = false;
+  Future<void>? _clientContextRequest;
+
+  String? get sessionToken => _sessionToken;
+
+  set sessionToken(String? value) {
+    if (value != _sessionToken) _clientContextRecorded = false;
+    _sessionToken = value;
+  }
+
+  void recordClientContext() {
+    if (!collectClientContext ||
+        _clientContextRecorded ||
+        _clientContextRequest != null) {
+      return;
+    }
+    final context = detectClientContext();
+    if (context == null) return;
+    _clientContextRequest = _sendClientContext(context);
+  }
+
+  Future<void> _sendClientContext(Map<String, Object?> context) async {
+    try {
+      await json(
+        '/v1/auth/client-context',
+        method: 'PUT',
+        body: context,
+      );
+      _clientContextRecorded = true;
+    } on Object {
+      // Analytics must never make an application request fail.
+    } finally {
+      _clientContextRequest = null;
+    }
+  }
 
   Uri url(String path) {
     if (!path.startsWith('/')) {

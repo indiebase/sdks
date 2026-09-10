@@ -15,11 +15,13 @@ class IndiebaseClient {
     String? apiKey,
     String? sessionToken,
     http.Client? httpClient,
+    bool collectClientContext = true,
   }) : _transport = RuntimeTransport(
           baseUrl: baseUrl,
           apiKey: apiKey,
           sessionToken: sessionToken,
           client: httpClient,
+          collectClientContext: collectClientContext,
         ) {
     auth = AuthApi(_transport);
     extension = ExtensionApi(_transport);

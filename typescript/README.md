@@ -16,6 +16,9 @@ const indiebase = new IndiebaseClient({
 await indiebase.health();
 ```
 
+浏览器中认证成功后，SDK 默认异步上报设备 Locale 地区、设备类型和操作系统，用于内置用户报表；
+不读取 IP 地区、GPS 或设备 ID。传入 `collectClientContext: false` 可关闭，服务端 Node.js 不会上报。
+
 浏览器默认使用 Cookie session。需要 Bearer session 时显式指定，并从安全存储恢复
 opaque Token：
 

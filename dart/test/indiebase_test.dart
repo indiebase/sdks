@@ -206,6 +206,7 @@ void main() {
     final client = IndiebaseClient(
       baseUrl: 'https://app.example',
       apiKey: 'ib_pk_public',
+      collectClientContext: false,
       httpClient: MockClient((request) async {
         requests.add(request);
         return http.Response(
@@ -252,5 +253,71 @@ void main() {
       'region': 'europe',
     });
     expect(client.auth.sessionToken, 'tesla-session');
+  });
+
+  test('reports client context after authentication and supports opting out',
+      () async {
+    final requests = <http.Request>[];
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/v1/auth/client-context') {
+          return http.Response('', 204);
+        }
+        return http.Response(
+          jsonEncode({
+            'sessionToken': 'opaque-session',
+            'user': {
+              'id': 'user-1',
+              'email': 'dev@example.com',
+              'emailVerified': true,
+            },
+          }),
+          200,
+        );
+      }),
+    );
+
+    await client.auth.login(
+      email: 'dev@example.com',
+      password: 'long-enough-password',
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    final context = requests.singleWhere(
+      (request) => request.url.path == '/v1/auth/client-context',
+    );
+    expect(context.method, 'PUT');
+    expect(jsonDecode(context.body), containsPair('sdk', 'flutter'));
+    expect(jsonDecode(context.body), containsPair('deviceType', isA<String>()));
+    expect(jsonDecode(context.body),
+        containsPair('operatingSystem', isA<String>()));
+
+    final optedOutRequests = <http.Request>[];
+    final optedOut = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      collectClientContext: false,
+      httpClient: MockClient((request) async {
+        optedOutRequests.add(request);
+        return http.Response(
+          jsonEncode({
+            'sessionToken': 'opaque-session',
+            'user': {
+              'id': 'user-1',
+              'email': null,
+              'emailVerified': true,
+            },
+          }),
+          200,
+        );
+      }),
+    );
+    await optedOut.auth.login(
+      email: 'dev@example.com',
+      password: 'long-enough-password',
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(optedOutRequests, hasLength(1));
   });
 }

@@ -45,8 +45,10 @@ export class AuthApi {
     );
   }
 
-  me(): Promise<AppUserResponse> {
-    return this.transport.json("/v1/auth/me");
+  async me(): Promise<AppUserResponse> {
+    const result = await this.transport.json<AppUserResponse>("/v1/auth/me");
+    this.transport.recordClientContext();
+    return result;
   }
 
   verifyEmail(input: VerifyEmailRequest): Promise<AppUserResponse> {
@@ -119,6 +121,7 @@ export class AuthApi {
   private async withSession<T extends AppUserResponse>(response: Promise<T>): Promise<T> {
     const result = await response;
     if (result.sessionToken) this.transport.setSessionToken(result.sessionToken);
+    this.transport.recordClientContext();
     return result;
   }
 }

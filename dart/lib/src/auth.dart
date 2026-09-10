@@ -28,9 +28,13 @@ class AuthApi {
         'sessionTransport': 'bearer',
       });
 
-  Future<AppUserResponse> me() async => AppUserResponse.fromJson(
-        parseMap(await _transport.json('/v1/auth/me')),
-      );
+  Future<AppUserResponse> me() async {
+    final result = AppUserResponse.fromJson(
+      parseMap(await _transport.json('/v1/auth/me')),
+    );
+    _transport.recordClientContext();
+    return result;
+  }
 
   Future<AppUserResponse> verifyEmail(String code) async =>
       AppUserResponse.fromJson(
@@ -135,6 +139,7 @@ class AuthApi {
       parseMap(await _transport.json(path, method: 'POST', body: body)),
     );
     _transport.sessionToken = result.sessionToken ?? _transport.sessionToken;
+    _transport.recordClientContext();
     return result;
   }
 }
