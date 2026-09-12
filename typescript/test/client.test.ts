@@ -57,9 +57,20 @@ describe("IndiebaseClient", () => {
       status: "ok",
     });
     expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/health");
+    expect(fetch.mock.calls[0]![1]?.credentials).toBe("include");
   });
 
-  it("registers a project user with the cookie transport enabled", async () => {
+  it("calls browser fetch with the global receiver", async () => {
+    const fetch = function (this: unknown) {
+      expect(this).toBe(globalThis);
+      return Promise.resolve(Response.json({ provider: "cloudflare", service: "project", status: "ok" }));
+    } as typeof globalThis.fetch;
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch });
+
+    await expect(client.health()).resolves.toMatchObject({ status: "ok" });
+  });
+
+  it("registers a project user with the bearer transport enabled", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(
@@ -81,10 +92,75 @@ describe("IndiebaseClient", () => {
     expect(init).toMatchObject({
       method: "POST",
       body: JSON.stringify({ email: "dev@example.com", password: "long-enough-password", sessionTransport: "bearer" }),
-      credentials: "include",
     });
+    expect(init?.credentials).toBeUndefined();
     expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
     expect(client.auth.sessionToken).toBe("opaque-session");
+  });
+
+  it("uses bearer sessions in React Native without relying on browser globals", async () => {
+    vi.stubGlobal("navigator", {
+      language: "en-US",
+      maxTouchPoints: 5,
+      product: "ReactNative",
+    });
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) =>
+      String(input).endsWith("/v1/auth/client-context")
+        ? new Response(null, { status: 204 })
+        : Response.json({
+            sessionToken: "native-session",
+            user: { id: "user-1", email: "native@example.com", emailVerified: true },
+          }),
+    );
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch });
+
+    const result = await client.auth.login({ email: "native@example.com", password: "long-enough-password" });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+
+    expect(result.sessionToken).toBe("native-session");
+    expect(fetch.mock.calls[0]![1]).toMatchObject({
+      body: JSON.stringify({
+        email: "native@example.com",
+        password: "long-enough-password",
+        sessionTransport: "bearer",
+      }),
+    });
+    expect(fetch.mock.calls[0]![1]?.credentials).toBeUndefined();
+    expect(fetch.mock.calls[1]![1]).toMatchObject({
+      body: JSON.stringify({
+        deviceType: "mobile",
+        operatingSystem: "other",
+        sdk: "javascript",
+        regionCode: "US",
+      }),
+    });
+  });
+
+  it("accepts application-provided React Native client context", async () => {
+    vi.stubGlobal("navigator", { product: "ReactNative" });
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) =>
+      String(input).endsWith("/v1/auth/client-context")
+        ? new Response(null, { status: 204 })
+        : Response.json({
+            sessionToken: "native-session",
+            user: { id: "user-1", email: "native@example.com", emailVerified: true },
+          }),
+    );
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      fetch,
+      clientContext: { deviceType: "tablet", operatingSystem: "ios", regionCode: "GB" },
+    });
+
+    await client.auth.login({ email: "native@example.com", password: "long-enough-password" });
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+
+    expect(JSON.parse(String(fetch.mock.calls[1]![1]?.body))).toEqual({
+      deviceType: "tablet",
+      operatingSystem: "ios",
+      sdk: "javascript",
+      regionCode: "GB",
+    });
   });
 
   it("sends the Project API key on authentication requests", async () => {
@@ -489,15 +565,39 @@ describe("IndiebaseClient", () => {
     });
   });
 
-  it("reads the Project-scoped Paddle.js configuration without exposing server credentials", async () => {
-    const config = { provider: "paddle", environment: "sandbox", clientToken: "test_client_token" } as const;
-    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(config));
-    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, apiKey: "ib_pk_public" });
+  it("loads the payment storefront and creates an authenticated checkout", async () => {
+    const storefront = {
+      provider: "paddle",
+      environment: "sandbox",
+      clientToken: "test_client_token",
+      offers: [{ key: "indiebase.monthly", priceId: `pri_${"a".repeat(26)}` }],
+    } as const;
+    const checkout = { provider: "paddle", transactionId: `txn_${"b".repeat(26)}` } as const;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json(storefront))
+      .mockResolvedValueOnce(Response.json(checkout, { status: 201 }));
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      fetch,
+      apiKey: "ib_pk_public",
+      sessionToken: "opaque-session",
+    });
 
-    await expect(client.payments.paddle.config()).resolves.toEqual(config);
+    await expect(client.payments.storefront()).resolves.toEqual(storefront);
+    await expect(
+      client.payments.createCheckout({ offerKey: "indiebase.monthly", idempotencyKey: "checkout-request-1" }),
+    ).resolves.toEqual(checkout);
 
-    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/payments/paddle/config");
-    expect(new Headers(fetch.mock.calls[0]![1]?.headers).get("X-Indiebase-Key")).toBe("ib_pk_public");
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/payments/storefront");
+    expect(fetch.mock.calls[1]![0]).toBe("https://app.example/v1/payments/checkouts");
+    expect(fetch.mock.calls[1]![1]).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ offerKey: "indiebase.monthly", idempotencyKey: "checkout-request-1" }),
+    });
+    const headers = new Headers(fetch.mock.calls[1]![1]?.headers);
+    expect(headers.get("X-Indiebase-Key")).toBe("ib_pk_public");
+    expect(headers.get("Authorization")).toBe("Bearer opaque-session");
   });
 
   it("reports device context after authentication and supports opting out", async () => {

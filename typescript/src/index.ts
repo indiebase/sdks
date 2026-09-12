@@ -5,8 +5,12 @@ export type {
   AuthorizationCodeExchangeRequest,
   AuthorizationCodeExchangeResponse,
   AuthorizationUrlOptions,
+  CreatePaymentCheckoutRequest,
   JsonObject,
   JsonValue,
+  PaymentCheckout,
+  PaymentOffer,
+  PaymentStorefront,
   SyncChange,
   SyncExchangeRequest,
   SyncExchangeResponse,
@@ -20,4 +24,4 @@ export { SyncApi, syncMaxMutationsPerExchange } from "./sync";
 export type { ExtensionJsonRequest } from "./extension";
 export type { GooglePurchase, MockPurchase } from "./iap";
 export type { StorageObject } from "./storage";
-export { IndiebaseError } from "./transport";
+export { IndiebaseError, type JavaScriptClientContext } from "./transport";

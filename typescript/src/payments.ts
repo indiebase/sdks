@@ -1,19 +1,15 @@
-import type { PaddleClientConfig } from "@indiebase/contracts";
+import type { CreatePaymentCheckoutRequest, PaymentCheckout, PaymentStorefront } from "@indiebase/contracts";
 
 import type { RuntimeTransport } from "./transport";
 
-export class PaddlePaymentsApi {
+export class PaymentsApi {
   constructor(private readonly transport: RuntimeTransport) {}
 
-  config(): Promise<PaddleClientConfig> {
-    return this.transport.json("/v1/payments/paddle/config");
+  storefront(): Promise<PaymentStorefront> {
+    return this.transport.json("/v1/payments/storefront");
   }
-}
 
-export class PaymentsApi {
-  readonly paddle: PaddlePaymentsApi;
-
-  constructor(transport: RuntimeTransport) {
-    this.paddle = new PaddlePaymentsApi(transport);
+  createCheckout(input: CreatePaymentCheckoutRequest): Promise<PaymentCheckout> {
+    return this.transport.json("/v1/payments/checkouts", { method: "POST", body: input });
   }
 }

@@ -1,6 +1,8 @@
 import type { ApiError, SessionTransport } from "@indiebase/contracts";
 
-import { detectClientContext } from "./client-context";
+import { detectClientContext, isReactNativeRuntime, type JavaScriptClientContext } from "./client-context";
+
+export type { JavaScriptClientContext } from "./client-context";
 
 export interface RuntimeTransportOptions {
   baseUrl: string;
@@ -9,6 +11,7 @@ export interface RuntimeTransportOptions {
   sessionToken?: string;
   sessionTransport?: SessionTransport;
   collectClientContext?: boolean;
+  clientContext?: JavaScriptClientContext;
 }
 
 export class IndiebaseError extends Error {
@@ -31,6 +34,7 @@ export class RuntimeTransport {
   readonly #apiKey: string | undefined;
   readonly #fetch: typeof fetch;
   readonly #collectClientContext: boolean;
+  readonly #clientContext: JavaScriptClientContext | undefined;
   #sessionToken: string | undefined;
   #clientContextRecorded = false;
   #clientContextRequest: Promise<void> | undefined;
@@ -42,13 +46,15 @@ export class RuntimeTransport {
     sessionToken,
     sessionTransport,
     collectClientContext = true,
+    clientContext,
   }: RuntimeTransportOptions) {
     this.#baseUrl = normalizeBaseUrl(baseUrl);
     this.#apiKey = apiKey;
-    this.#fetch = fetchImplementation;
+    this.#fetch = fetchImplementation.bind(globalThis);
     this.#sessionToken = sessionToken;
     this.#collectClientContext = collectClientContext;
-    this.sessionTransport = sessionTransport ?? (sessionToken ? "bearer" : "cookie");
+    this.#clientContext = clientContext;
+    this.sessionTransport = sessionTransport ?? (sessionToken || isReactNativeRuntime() ? "bearer" : "cookie");
   }
 
   get sessionToken(): string | undefined {
@@ -62,7 +68,7 @@ export class RuntimeTransport {
 
   recordClientContext(): void {
     if (!this.#collectClientContext || this.#clientContextRecorded || this.#clientContextRequest) return;
-    const context = detectClientContext();
+    const context = detectClientContext(this.#clientContext);
     if (!context) return;
 
     this.#clientContextRequest = this.json("/v1/auth/client-context", { method: "PUT", body: context })
@@ -105,11 +111,13 @@ export class RuntimeTransport {
     if (this.#sessionToken) headers.set("Authorization", `Bearer ${this.#sessionToken}`);
     if (this.#apiKey) headers.set("X-Indiebase-Key", this.#apiKey);
 
-    const response = await this.#fetch(this.url(path), {
+    const request: RequestInit = {
       ...init,
-      credentials: "include",
       headers,
-    });
+    };
+    if (this.sessionTransport === "cookie") request.credentials = "include";
+
+    const response = await this.#fetch(this.url(path), request);
     if (!response.ok) throw await toIndiebaseError(response);
     return response;
   }

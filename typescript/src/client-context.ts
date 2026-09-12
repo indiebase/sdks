@@ -1,16 +1,29 @@
 import type { ClientContextInput, ClientDeviceType, ClientOperatingSystem } from "@indiebase/contracts";
 
-export function detectClientContext(): ClientContextInput | null {
+export type JavaScriptClientContext = Omit<ClientContextInput, "sdk">;
+
+export function detectClientContext(context?: JavaScriptClientContext): ClientContextInput | null {
+  if (context) return { ...context, sdk: "javascript" };
   if (typeof navigator === "undefined") return null;
-  const userAgent = navigator.userAgent.toLowerCase();
-  const operatingSystem = detectOperatingSystem(userAgent, navigator.maxTouchPoints);
-  const regionCode = detectRegionCode(navigator.language);
+  const userAgent = typeof navigator.userAgent === "string" ? navigator.userAgent.toLowerCase() : "";
+  const touchPoints = Number.isFinite(navigator.maxTouchPoints) ? navigator.maxTouchPoints : 0;
+  const language = typeof navigator.language === "string" ? navigator.language : "";
+  const reactNative = isReactNativeRuntime(userAgent);
+  if (!reactNative && typeof document === "undefined" && !userAgent.startsWith("mozilla/")) return null;
+
+  const operatingSystem = detectOperatingSystem(userAgent, touchPoints);
+  const regionCode = detectRegionCode(language);
   return {
-    deviceType: detectDeviceType(userAgent, operatingSystem, navigator.maxTouchPoints),
+    deviceType: reactNative ? "mobile" : detectDeviceType(userAgent, operatingSystem, touchPoints),
     operatingSystem,
     sdk: "javascript",
     ...(regionCode ? { regionCode } : {}),
   };
+}
+
+export function isReactNativeRuntime(userAgent?: string): boolean {
+  if (typeof navigator === "undefined") return false;
+  return navigator.product === "ReactNative" || userAgent?.includes("reactnative") === true;
 }
 
 function detectOperatingSystem(userAgent: string, touchPoints: number): ClientOperatingSystem {

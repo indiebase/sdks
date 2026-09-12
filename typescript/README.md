@@ -36,6 +36,36 @@ if (result.sessionToken) {
 }
 ```
 
+## React Native
+
+React Native 复用同一个 `@indiebase/sdk`，不需要独立 SDK，也不会引入 `react-native` 依赖。
+标准 RN Runtime 会默认选择 Bearer Session；仍建议显式设置，并用 App 已有的 Keychain / Keystore
+封装持久化 opaque Token：
+
+```ts
+import { Platform } from "react-native";
+import { IndiebaseClient } from "@indiebase/sdk";
+
+const indiebase = new IndiebaseClient({
+  baseUrl: "https://your-project.example.com",
+  apiKey: "ib_pk_…",
+  sessionTransport: "bearer",
+  sessionToken: (await secureStorage.get("indiebase_session")) ?? undefined,
+  clientContext: {
+    deviceType: Platform.isPad ? "tablet" : "mobile",
+    operatingSystem: Platform.OS,
+  },
+});
+```
+
+SDK 使用 RN 提供的全局 `fetch`、`Headers` 和 `URL`。`clientContext` 可省略；如果传入，SDK
+会补上 `sdk: "javascript"`。Hosted OAuth 用 `Linking.openURL()` 打开授权地址，再从 Universal Link /
+App Link 接收 Indiebase handoff code；App 自己处理 Provider OAuth、PKCE 和 state 时，调用
+`auth.exchangeAuthorizationCode()`。
+
+Paddle.js Overlay 仅支持浏览器 UI。React Native 中的 Apple / Google 商店购买由应用的 StoreKit /
+Play Billing 适配层发起，再调用 `iap.verifyApple()` / `iap.verifyGoogle()` 验证。
+
 ## Provider Token 刷新
 
 ```ts

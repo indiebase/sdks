@@ -320,4 +320,58 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(optedOutRequests, hasLength(1));
   });
+
+  test('loads the payment storefront and creates a checkout', () async {
+    final requests = <http.Request>[];
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      apiKey: 'ib_pk_public',
+      sessionToken: 'opaque-session',
+      httpClient: MockClient((request) async {
+        requests.add(request);
+        if (request.url.path == '/v1/payments/storefront') {
+          return http.Response(
+            jsonEncode({
+              'provider': 'paddle',
+              'environment': 'sandbox',
+              'clientToken': 'test_client_token',
+              'offers': [
+                {
+                  'key': 'indiebase.monthly',
+                  'priceId': 'pri_${List.filled(26, 'a').join()}',
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'provider': 'paddle',
+            'transactionId': 'txn_${List.filled(26, 'b').join()}',
+          }),
+          201,
+        );
+      }),
+    );
+
+    final storefront = await client.payments.storefront();
+    final checkout = await client.payments.createCheckout(
+      offerKey: 'indiebase.monthly',
+      idempotencyKey: 'checkout-request-1',
+    );
+
+    expect(storefront.environment, 'sandbox');
+    expect(storefront.offers.single.key, 'indiebase.monthly');
+    expect(checkout.transactionId, 'txn_${List.filled(26, 'b').join()}');
+    expect(requests.first.url.path, '/v1/payments/storefront');
+    expect(requests.last.url.path, '/v1/payments/checkouts');
+    expect(requests.last.method, 'POST');
+    expect(jsonDecode(requests.last.body), {
+      'offerKey': 'indiebase.monthly',
+      'idempotencyKey': 'checkout-request-1',
+    });
+    expect(requests.last.headers['x-indiebase-key'], 'ib_pk_public');
+    expect(requests.last.headers['authorization'], 'Bearer opaque-session');
+  });
 }
