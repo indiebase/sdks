@@ -4,6 +4,7 @@ import { AuthApi } from "./auth";
 import { ExtensionApi } from "./extension";
 import { IapApi } from "./iap";
 import { PaymentsApi } from "./payments";
+import { PluginApi } from "./plugin";
 import { StorageApi } from "./storage";
 import { SyncApi } from "./sync";
 import { TeslaApi } from "./tesla";
@@ -38,6 +39,10 @@ export class IndiebaseClient {
       throw new IndiebaseError("Indiebase returned an invalid health response", "invalid_response", 200);
     }
     return response;
+  }
+
+  plugin(slug: string): PluginApi {
+    return new PluginApi(this.extension, slug);
   }
 }
 

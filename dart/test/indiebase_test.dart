@@ -6,6 +6,42 @@ import 'package:indiebase/indiebase.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('scopes plugin requests to a validated plugin slug', () async {
+    late http.Request captured;
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      apiKey: 'ib_pk_public',
+      httpClient: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'update': null}), 200);
+      }),
+    );
+
+    expect(
+      await client.plugin('expo-updates').json<Map<String, Object?>>(
+            'manifest?platform=ios',
+          ),
+      {'update': null},
+    );
+    expect(
+      captured.url.toString(),
+      'https://app.example/v1/plugins/expo-updates/manifest?platform=ios',
+    );
+    expect(() => client.plugin('../admin'), throwsArgumentError);
+    expect(
+      () => client.plugin('expo-updates').fetch('../admin'),
+      throwsArgumentError,
+    );
+    expect(
+      () => client.plugin('expo-updates').fetch('/%2e%2e/%2e%2e/health'),
+      throwsArgumentError,
+    );
+    expect(
+      () => client.plugin('expo-updates').fetch('/assets/%2Fadmin'),
+      throwsArgumentError,
+    );
+  });
+
   for (final provider in AuthProvider.values) {
     test('refreshes ${provider.name} tokens with the current opaque session',
         () async {

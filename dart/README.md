@@ -232,7 +232,26 @@ try {
 | `iap` | IAP catalog 与购买校验接口 |
 | `payments` | 在线支付接口 |
 | `tesla` | Tesla Fleet API 调用，不包含 Tesla 登录 |
+| `plugin(slug)` | 调用已安装插件的 `/v1/plugins/:slug/*` 路由 |
 | `extension` | 调用 Code Project 自定义 `/v1/app/*` 业务路由 |
 
 Project Runtime 同时在 `/docs` 提供交互式 API Reference，并在 `/openapi.json` 提供
 OpenAPI 3.1 文档。
+
+## 插件 API
+
+```dart
+final plugin = indiebase.plugin('expo-updates');
+final response = await plugin.fetch(
+  '/manifest',
+  headers: {
+    'expo-platform': 'android',
+    'expo-runtime-version': '1.0.0',
+    'expo-protocol-version': '1',
+  },
+);
+```
+
+`plugin.json<T>()` 用于 JSON 接口，`plugin.fetch()` 用于二进制或自定义响应。SDK 复用当前
+Client 的 API Key、Session 和错误边界，并拒绝非法 Plugin slug 与父目录路径。App 只访问
+Project Runtime，不保存 Plugin Worker 地址。安装和管理流程见[插件文档](../../docs/plugins.md)。

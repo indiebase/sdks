@@ -147,3 +147,22 @@ if (error instanceof IndiebaseError) {
 `auth`、`iap`、`payments`、`storage`、`sync` 和 `tesla` 是 Core 领域；Code Project 的
 自定义业务接口通过 `extension` 调用。完整交互式 API Reference 位于对应 Project 的
 `/docs`，OpenAPI 3.1 文档位于 `/openapi.json`。
+
+## 插件 API
+
+安装到 Project 的插件通过固定 Runtime 网关调用，不需要在 App 中保存 Plugin Worker 地址：
+
+```ts
+const plugin = indiebase.plugin("expo-updates");
+const response = await plugin.fetch("/manifest", {
+  headers: {
+    "expo-platform": "ios",
+    "expo-runtime-version": "1.0.0",
+    "expo-protocol-version": "1",
+  },
+});
+```
+
+`plugin.json<T>()` 用于 JSON 接口，`plugin.fetch()` 用于二进制或自定义响应。二者复用当前
+Client 的 API Key、Session 和错误边界，并拒绝非法 Plugin slug 与父目录路径。安装和管理仍在
+Console 完成，详见 [插件文档](../../docs/plugins.md)。

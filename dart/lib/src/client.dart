@@ -4,6 +4,7 @@ import 'auth.dart';
 import 'extension.dart';
 import 'iap.dart';
 import 'payments.dart';
+import 'plugin.dart';
 import 'storage.dart';
 import 'sync.dart';
 import 'tesla.dart';
@@ -40,6 +41,8 @@ class IndiebaseClient {
   late final StorageApi storage;
   late final SyncApi sync;
   late final TeslaApi tesla;
+
+  PluginApi plugin(String slug) => PluginApi(extension, slug);
 
   Future<HealthResponse> health() async {
     final value = await _transport.json('/v1/health');

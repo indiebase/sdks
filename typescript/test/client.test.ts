@@ -351,6 +351,18 @@ describe("IndiebaseClient", () => {
     expect(new Headers(init?.headers).get("X-Indiebase-Key")).toBe("ib_pk_public");
   });
 
+  it("scopes plugin requests to a validated plugin slug", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ update: null }));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, apiKey: "ib_pk_public" });
+
+    await expect(client.plugin("expo-updates").json("manifest?platform=ios")).resolves.toEqual({ update: null });
+    expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/plugins/expo-updates/manifest?platform=ios");
+    expect(() => client.plugin("../admin")).toThrow(TypeError);
+    expect(() => client.plugin("expo-updates").fetch("../admin")).toThrow(TypeError);
+    expect(() => client.plugin("expo-updates").fetch("/%2e%2e/%2e%2e/health")).toThrow(TypeError);
+    expect(() => client.plugin("expo-updates").fetch("/assets/%2Fadmin")).toThrow(TypeError);
+  });
+
   it("exchanges an opaque cursor and mutations through the sync domain", async () => {
     const response = {
       mutationResults: [],

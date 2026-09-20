@@ -3,6 +3,7 @@ export 'src/client.dart';
 export 'src/extension.dart';
 export 'src/iap.dart';
 export 'src/payments.dart';
+export 'src/plugin.dart';
 export 'src/storage.dart';
 export 'src/sync.dart';
 export 'src/tesla.dart';
