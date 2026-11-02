@@ -136,6 +136,54 @@ describe("IndiebaseClient", () => {
     });
   });
 
+  it("records a successful 204 client context only once per session, including cookie sessions", async () => {
+    vi.stubGlobal("navigator", { language: "en-US", userAgent: "Mozilla/5.0", maxTouchPoints: 0 });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async (input) =>
+        String(input).endsWith("/v1/auth/client-context")
+          ? new Response(null, { status: 204 })
+          : Response.json({ user: { id: "user-1", email: "dev@example.com", emailVerified: true } }),
+      );
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch });
+    await client.auth.login({ email: "dev@example.com", password: "long-enough-password" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await client.auth.me();
+    await client.auth.me();
+    expect(fetch.mock.calls.filter(([input]) => String(input).endsWith("/v1/auth/client-context"))).toHaveLength(1);
+
+    await client.auth.login({ email: "other@example.com", password: "long-enough-password" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetch.mock.calls.filter(([input]) => String(input).endsWith("/v1/auth/client-context"))).toHaveLength(2);
+  });
+
+  it("keeps pending client context isolated when the session changes", async () => {
+    const pending = Promise.withResolvers<Response>();
+    const calls: RequestInit[] = [];
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/v1/auth/client-context")) {
+        calls.push(init!);
+        return calls.length === 1 ? pending.promise : new Response(null, { status: 204 });
+      }
+      return Response.json({ user: { id: "user-1", email: null, emailVerified: true } });
+    });
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      sessionToken: "first-session",
+      clientContext: { deviceType: "mobile", operatingSystem: "ios" },
+      fetch,
+    });
+    await client.auth.me();
+    client.auth.setSessionToken("second-session");
+    await client.auth.me();
+    expect(calls).toHaveLength(2);
+    expect(new Headers(calls[1]?.headers).get("Authorization")).toBe("Bearer second-session");
+    pending.resolve(new Response(null, { status: 204 }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await client.auth.me();
+    expect(calls).toHaveLength(2);
+  });
+
   it("accepts application-provided React Native client context", async () => {
     vi.stubGlobal("navigator", { product: "ReactNative" });
     const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) =>

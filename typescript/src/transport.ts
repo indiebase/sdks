@@ -38,6 +38,7 @@ export class RuntimeTransport {
   #sessionToken: string | undefined;
   #clientContextRecorded = false;
   #clientContextRequest: Promise<void> | undefined;
+  #sessionGeneration = 0;
 
   constructor({
     baseUrl,
@@ -62,7 +63,11 @@ export class RuntimeTransport {
   }
 
   setSessionToken(token: string | undefined): void {
-    if (token !== this.#sessionToken) this.#clientContextRecorded = false;
+    if (token !== this.#sessionToken || this.sessionTransport === "cookie") {
+      this.#clientContextRecorded = false;
+      this.#clientContextRequest = undefined;
+      this.#sessionGeneration += 1;
+    }
     this.#sessionToken = token;
   }
 
@@ -71,13 +76,18 @@ export class RuntimeTransport {
     const context = detectClientContext(this.#clientContext);
     if (!context) return;
 
-    this.#clientContextRequest = this.json("/v1/auth/client-context", { method: "PUT", body: context })
+    const generation = this.#sessionGeneration;
+    this.#clientContextRequest = this.request("/v1/auth/client-context", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(context),
+    })
       .then(() => {
-        this.#clientContextRecorded = true;
+        if (generation === this.#sessionGeneration) this.#clientContextRecorded = true;
       })
       .catch(() => undefined)
       .finally(() => {
-        this.#clientContextRequest = undefined;
+        if (generation === this.#sessionGeneration) this.#clientContextRequest = undefined;
       });
   }
 

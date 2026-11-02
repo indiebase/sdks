@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -6,6 +7,41 @@ import 'package:indiebase/indiebase.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('keeps pending client context isolated when the session changes',
+      () async {
+    final pending = Completer<http.Response>();
+    final reports = <http.Request>[];
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      sessionToken: 'first-session',
+      httpClient: MockClient((request) async {
+        if (request.url.path == '/v1/auth/client-context') {
+          reports.add(request);
+          if (reports.length == 1) return pending.future;
+          return http.Response('', 204);
+        }
+        return http.Response(
+          jsonEncode({
+            'user': {'id': 'user-1', 'email': null, 'emailVerified': true}
+          }),
+          200,
+        );
+      }),
+    );
+    await client.auth.me();
+    await Future<void>.delayed(Duration.zero);
+    client.auth.sessionToken = 'second-session';
+    await client.auth.me();
+    await Future<void>.delayed(Duration.zero);
+    expect(reports, hasLength(2));
+    expect(reports.last.headers['Authorization'], 'Bearer second-session');
+    pending.complete(http.Response('', 204));
+    await Future<void>.delayed(Duration.zero);
+    await client.auth.me();
+    expect(reports, hasLength(2));
+    client.close();
+  });
+
   test('scopes plugin requests to a validated plugin slug', () async {
     late http.Request captured;
     final client = IndiebaseClient(
@@ -320,6 +356,15 @@ void main() {
       password: 'long-enough-password',
     );
     await Future<void>.delayed(Duration.zero);
+
+    await client.auth.me();
+    await client.auth.me();
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      requests
+          .where((request) => request.url.path == '/v1/auth/client-context'),
+      hasLength(1),
+    );
 
     final context = requests.singleWhere(
       (request) => request.url.path == '/v1/auth/client-context',

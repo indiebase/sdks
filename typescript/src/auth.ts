@@ -120,7 +120,8 @@ export class AuthApi {
 
   private async withSession<T extends AppUserResponse>(response: Promise<T>): Promise<T> {
     const result = await response;
-    if (result.sessionToken) this.transport.setSessionToken(result.sessionToken);
+    if (result.sessionToken || this.transport.sessionTransport === "cookie")
+      this.transport.setSessionToken(result.sessionToken);
     this.transport.recordClientContext();
     return result;
   }

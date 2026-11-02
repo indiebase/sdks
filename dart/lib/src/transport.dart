@@ -41,11 +41,16 @@ class RuntimeTransport {
   String? _sessionToken;
   bool _clientContextRecorded = false;
   Future<void>? _clientContextRequest;
+  int _sessionGeneration = 0;
 
   String? get sessionToken => _sessionToken;
 
   set sessionToken(String? value) {
-    if (value != _sessionToken) _clientContextRecorded = false;
+    if (value != _sessionToken) {
+      _clientContextRecorded = false;
+      _clientContextRequest = null;
+      _sessionGeneration += 1;
+    }
     _sessionToken = value;
   }
 
@@ -61,17 +66,19 @@ class RuntimeTransport {
   }
 
   Future<void> _sendClientContext(Map<String, Object?> context) async {
+    final generation = _sessionGeneration;
     try {
-      await json(
+      await request(
         '/v1/auth/client-context',
         method: 'PUT',
-        body: context,
+        headers: {'Content-Type': 'application/json'},
+        bodyText: jsonEncode(context),
       );
-      _clientContextRecorded = true;
+      if (generation == _sessionGeneration) _clientContextRecorded = true;
     } on Object {
       // Analytics must never make an application request fail.
     } finally {
-      _clientContextRequest = null;
+      if (generation == _sessionGeneration) _clientContextRequest = null;
     }
   }
 
