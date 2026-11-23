@@ -1,4 +1,4 @@
-import type { IapAccess, IapAccount, IapVerificationResult } from "@indiebase/contracts";
+import type { IapAccess, IapAccount, IapVerificationResult, LicenseKeyRedemption } from "@indiebase/contracts";
 
 import type { RuntimeTransport } from "./transport";
 
@@ -28,10 +28,14 @@ export class IapApi {
     return this.transport.json("/v1/iap/access");
   }
 
-  verifyApple(transactionId: string): Promise<IapVerificationResult> {
+  redeemLicenseKey(code: string): Promise<LicenseKeyRedemption> {
+    return this.transport.json("/v1/iap/license-keys/redeem", { method: "POST", body: { code } });
+  }
+
+  verifyApple(transactionId: string, signedAppTransaction?: string): Promise<IapVerificationResult> {
     return this.transport.json("/v1/iap/purchases/apple", {
       method: "POST",
-      body: { transactionId },
+      body: { transactionId, ...(signedAppTransaction === undefined ? {} : { signedAppTransaction }) },
     });
   }
 

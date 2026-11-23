@@ -11,13 +11,28 @@ class IapApi {
   Future<IapAccess> access() async =>
       IapAccess.fromJson(parseMap(await _transport.json('/v1/iap/access')));
 
-  Future<IapVerificationResult> verifyApple(String transactionId) async =>
+  Future<String> redeemLicenseKey(String code) async => parseString(
+        parseMap(await _transport.json(
+          '/v1/iap/license-keys/redeem',
+          method: 'POST',
+          body: {'code': code},
+        ))['entitlementKey'],
+      );
+
+  Future<IapVerificationResult> verifyApple(
+    String transactionId, {
+    String? signedAppTransaction,
+  }) async =>
       IapVerificationResult.fromJson(
         parseMap(
           await _transport.json(
             '/v1/iap/purchases/apple',
             method: 'POST',
-            body: {'transactionId': transactionId},
+            body: {
+              'transactionId': transactionId,
+              if (signedAppTransaction != null)
+                'signedAppTransaction': signedAppTransaction,
+            },
           ),
         ),
       );

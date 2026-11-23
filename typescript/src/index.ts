@@ -8,6 +8,7 @@ export type {
   CreatePaymentCheckoutRequest,
   JsonObject,
   JsonValue,
+  LicenseKeyRedemption,
   PaymentCheckout,
   PaymentOffer,
   PaymentStorefront,

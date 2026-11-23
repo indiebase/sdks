@@ -404,6 +404,8 @@ void main() {
 
   test('loads the payment storefront and creates a checkout', () async {
     final requests = <http.Request>[];
+    final transactionId = 'txn_${List.filled(26, 'b').join()}';
+    final checkoutUrl = 'https://app.example/pay?_ptxn=$transactionId';
     final client = IndiebaseClient(
       baseUrl: 'https://app.example',
       apiKey: 'ib_pk_public',
@@ -420,6 +422,7 @@ void main() {
                 {
                   'key': 'indiebase.monthly',
                   'priceId': 'pri_${List.filled(26, 'a').join()}',
+                  'entitlementKey': 'pro',
                 },
               ],
             }),
@@ -429,7 +432,8 @@ void main() {
         return http.Response(
           jsonEncode({
             'provider': 'paddle',
-            'transactionId': 'txn_${List.filled(26, 'b').join()}',
+            'transactionId': transactionId,
+            'checkoutUrl': checkoutUrl,
           }),
           201,
         );
@@ -444,7 +448,9 @@ void main() {
 
     expect(storefront.environment, 'sandbox');
     expect(storefront.offers.single.key, 'indiebase.monthly');
-    expect(checkout.transactionId, 'txn_${List.filled(26, 'b').join()}');
+    expect(storefront.offers.single.entitlementKey, 'pro');
+    expect(checkout.transactionId, transactionId);
+    expect(checkout.checkoutUrl, checkoutUrl);
     expect(requests.first.url.path, '/v1/payments/storefront');
     expect(requests.last.url.path, '/v1/payments/checkouts');
     expect(requests.last.method, 'POST');

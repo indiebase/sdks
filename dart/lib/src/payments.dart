@@ -28,15 +28,21 @@ class PaymentsApi {
 }
 
 class PaymentOffer {
-  const PaymentOffer({required this.key, required this.priceId});
+  const PaymentOffer({
+    required this.key,
+    required this.priceId,
+    this.entitlementKey,
+  });
 
   factory PaymentOffer.fromJson(Map<String, Object?> json) => PaymentOffer(
         key: parseString(json['key']),
         priceId: parseString(json['priceId']),
+        entitlementKey: parseOptionalString(json['entitlementKey']),
       );
 
   final String key;
   final String priceId;
+  final String? entitlementKey;
 }
 
 class PaymentStorefront {
@@ -70,16 +76,22 @@ class PaymentStorefront {
 }
 
 class PaymentCheckout {
-  const PaymentCheckout({required this.provider, required this.transactionId});
+  const PaymentCheckout({
+    required this.provider,
+    required this.transactionId,
+    this.checkoutUrl,
+  });
 
   factory PaymentCheckout.fromJson(Map<String, Object?> json) {
     if (json['provider'] != 'paddle') throw const FormatException();
     return PaymentCheckout(
       provider: 'paddle',
       transactionId: parseString(json['transactionId']),
+      checkoutUrl: parseOptionalString(json['checkoutUrl']),
     );
   }
 
   final String provider;
   final String transactionId;
+  final String? checkoutUrl;
 }
