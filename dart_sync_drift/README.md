@@ -1,44 +1,44 @@
 # Indiebase Drift Sync Adapter
 
-`indiebase_sync_drift` 是 `indiebase` Dart SDK 的可选 Drift 本地存储实现。它复用应用
-已有的 `AppDatabase`，只增加 cursor、revision、Outbox 和 conflict 元数据表；业务数据
-继续存放在应用自己的 Drift 表中。
+`indiebase_sync_drift` is an optional local storage adapter for the `indiebase` Dart SDK. It uses
+your existing `AppDatabase` and adds tables for sync cursors, revisions, the outbox, and conflicts.
+Business data stays in your application's Drift tables.
 
-它不会：
+Your app owns its Drift schema, migrations, indexes, full-text search, and RTree indexes. Query
+the business tables directly for local searches and filters. The adapter stores only sync
+metadata alongside those tables and uses the same SQLite database.
 
-- 打开第二个 SQLite 文件；
-- 把业务 payload 复制到隐藏查询表；
-- 接管应用的 Drift schema、migration、index、FTS 或 RTree；
-- 提供远程条件查询。
+## Install
 
-## 安装
-
-两个 package 必须固定到同一个 commit SHA。不要在这里使用分支名；Pub 会把本 package
-内部的同仓库路径依赖固定到具体 commit，并拒绝与分支引用混用：
+In your app's `pubspec.yaml`, replace both instances of `<SDK_COMMIT_SHA>` with the same commit SHA
+from this repository. Pub resolves the adapter's relative dependency on the Dart SDK to that
+commit, so both Git dependencies must use the commit SHA instead of a branch name.
 
 ```yaml
 dependencies:
   indiebase:
     git:
       url: https://github.com/indiebase/sdks.git
-      ref: <同一 SDK 提交的 SHA>
+      ref: <SDK_COMMIT_SHA>
       path: dart
   indiebase_sync_drift:
     git:
       url: https://github.com/indiebase/sdks.git
-      ref: <同一 SDK 提交的 SHA>
+      ref: <SDK_COMMIT_SHA>
       path: dart_sync_drift
 ```
+
+Run `flutter pub get` for a Flutter app or `dart pub get` for a Dart app, then import both packages.
 
 ```dart
 import 'package:indiebase/indiebase.dart';
 import 'package:indiebase_sync_drift/indiebase_sync_drift.dart';
 ```
 
-## 1. 为每个 collection 实现业务表适配
+## 1. Implement an adapter for each collection
 
-`applyRemote` 在推进 cursor 的同一个 Drift transaction 内运行。必须按 `scope.userId`
-隔离业务行，并处理远端删除：
+`applyRemote` runs inside the same Drift transaction that advances the cursor. Scope every
+business row to `scope.userId` and handle remote deletions.
 
 ```dart
 class TripsSyncAdapter implements DriftSyncCollectionAdapter {
@@ -62,10 +62,10 @@ class TripsSyncAdapter implements DriftSyncCollectionAdapter {
 }
 ```
 
-地点搜索等查询仍直接针对应用的 `trips` 表建立普通 index、FTS 或 RTree；不要查询
-Indiebase 元数据表。
+For searches such as location lookups, query your application's `trips` table and use the indexes
+it needs, such as full-text or RTree indexes.
 
-## 2. 创建并初始化 Store
+## 2. Create and initialize the store
 
 ```dart
 final syncStore = DriftSyncStore(
@@ -79,10 +79,11 @@ final syncStore = DriftSyncStore(
 await syncStore.initialize();
 ```
 
-在数据库完成自身 migration 后、第一次同步或业务写入前调用 `initialize()`。该方法使用
-`CREATE TABLE/INDEX IF NOT EXISTS`，可以在每次数据库启动时调用。
+Call `initialize()` after your database finishes its migrations and before the first sync or
+business write. It uses `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`, so you can
+call it each time the database opens.
 
-## 3. 建立用户 Scope 和 Engine
+## 3. Create the user scope and sync engine
 
 ```dart
 final me = await indiebase.auth.me();
@@ -100,13 +101,13 @@ final engine = SyncEngine(
 );
 ```
 
-`projectId` 和 `userId` 只用于隔离本地同步状态；Runtime 的数据所有者始终从 opaque
-session 推导。不要在切换账号后复用旧用户的 `SyncScope`。
+`projectId` and `userId` isolate local sync state. The Runtime derives the data owner from the
+opaque session. Create a new `SyncScope` when the user switches accounts.
 
-## 4. 通过 Store 写本地业务数据
+## 4. Write local data through the store
 
-所有需要同步的本地写入都必须经过 `put` 或 `delete`。`writeBusiness` 与 Outbox intent
-会在同一个 Drift transaction 中提交：
+Use `put` or `delete` for every local write destined for sync. The store commits the
+`writeBusiness` operation and its outbox entry in the same Drift transaction.
 
 ```dart
 await syncStore.put(
@@ -128,20 +129,24 @@ await syncStore.delete(
 );
 ```
 
-不要先直接更新业务表、再单独补写 Outbox；进程在两步之间退出会永久丢失同步意图。
+Keeping both writes in one transaction preserves the sync intent if the process exits during a
+write.
 
-## 5. 触发同步
+## 5. Trigger sync
 
 ```dart
 final result = await engine.syncNow(scope, 'trips');
 ```
 
-应用通常在登录恢复、网络恢复、前台 resume、用户手动刷新和本地写入后调用。Engine 会
-自动分批上传、拉完 `hasMore` 分页并合并同一用户/collection 的并发调用，不需要额外锁。
+Typical triggers include restoring a session, reconnecting to the network, returning to the
+foreground, refreshing manually, and completing a local write. The engine batches uploads,
+fetches pages until `hasMore` is false, and combines concurrent calls for the same user and
+collection.
 
-## 6. 处理冲突和拒绝
+## 6. Handle conflicts and rejected mutations
 
-远端变更遇到同一记录的本地 mutation 时，Store 保留本地业务行并记录冲突：
+When a remote change and a local mutation affect the same record, the store preserves the local
+business row and records the conflict.
 
 ```dart
 final conflicts = await syncStore.conflicts(scope, 'trips');
@@ -161,10 +166,10 @@ for (final conflict in conflicts) {
 }
 ```
 
-每个冲突只能选择一种策略。远端 Tombstone 的 `recordId` 不可重用，因此不能调用
-`retryLocal`；接受远端删除，或为新的业务记录生成新 `recordId`。
+Choose one resolution per conflict. A remote tombstone permanently reserves its `recordId`.
+Accept the remote deletion or create a new business record with a new `recordId`.
 
-格式、配额等原因被 Runtime 拒绝的 mutation 会保持 blocked：
+Mutations rejected by the Runtime for reasons such as invalid format or quota stay blocked.
 
 ```dart
 final blocked = await syncStore.blockedMutations(scope, 'trips');
@@ -178,19 +183,21 @@ for (final item in blocked) {
 }
 ```
 
-只有应用确认不再上传该修改时才调用 `discardMutation`。需要修复 payload 后继续同步时，
-先丢弃对应 blocked mutation，再通过 `put` 或 `delete` 写入修复后的业务数据和新 mutation。
+Call `discardMutation` only once the application has decided to drop that mutation. To upload a
+corrected payload, discard the blocked mutation first. Then call `put` or `delete` to store the
+corrected business data and queue a new mutation.
 
-Runtime 返回 `410 sync_collection_gone` 时，表示 Project 管理员已永久删除远端 collection。
-停止该 collection 的自动同步；是否清理本地业务行、Outbox 和同步元数据属于应用的账号与
-隐私生命周期。该适配器不会远程删除或重新创建 collection。
+`410 sync_collection_gone` means a Project administrator permanently deleted the remote
+collection. Stop automatic sync for that collection. Apply your app's account and privacy
+policies when deciding whether to clear local business rows, unsent mutations, and sync metadata.
+Manage remote collections in the Console.
 
-## 本地表职责
+## Local data ownership
 
-| 数据 | 负责人 |
+| Data or operation | Owner |
 | --- | --- |
-| 行车记录、设置、地点字段和业务 index | 应用的 Drift schema |
-| 本地写入与删除 | `DriftSyncStore.put/delete` 包裹应用写入 |
-| 远端业务变更 | `DriftSyncCollectionAdapter.applyRemote` |
-| Cursor、revision、Outbox、conflict | `DriftSyncStore` 元数据表 |
-| 触发时机和登录用户生命周期 | 应用 |
+| Trips, settings, location fields, and business indexes | Application's Drift schema |
+| Local writes and deletions | `DriftSyncStore.put` or `DriftSyncStore.delete` wrapping application writes |
+| Remote business changes | `DriftSyncCollectionAdapter.applyRemote` |
+| Cursors, revisions, outbox, and conflicts | `DriftSyncStore` metadata tables |
+| Sync triggers and signed-in user lifecycle | Application |

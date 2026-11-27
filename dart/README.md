@@ -1,12 +1,12 @@
 # Indiebase Dart / Flutter SDK
 
-`indiebase` 调用 Indiebase Project Runtime `/v1` API，提供认证、用户数据同步、IAP、
-在线支付、私有文件、Tesla Fleet 和自定义业务路由。SDK 使用 opaque Bearer session，
-不解析或假设 JWT。
+`indiebase` calls the Indiebase Project Runtime `/v1` API for authentication, user data sync, in-app
+purchases, online payments, private files, Tesla Fleet, and custom routes. Sessions use opaque
+bearer tokens.
 
-> 当前 package 尚未发布到 pub.dev。Git 安装需要开发者拥有私有仓库访问权限。
+## Install
 
-## 安装
+The SDK is distributed through GitHub. Add the following dependency to your app's `pubspec.yaml`.
 
 ```yaml
 dependencies:
@@ -17,7 +17,7 @@ dependencies:
       path: dart
 ```
 
-将本仓库克隆到应用旁边的 `sdks/` 时，可以使用本地路径：
+If you clone this repository into a sibling `sdks/` directory, you can use a local path instead.
 
 ```yaml
 dependencies:
@@ -25,10 +25,12 @@ dependencies:
     path: ../sdks/dart
 ```
 
-## 创建 Client
+Run `flutter pub get` for a Flutter app or `dart pub get` for a Dart app.
 
-从 Project 概览复制 `baseUrl`，并在 **Settings → API Keys** 创建 Project API Key。
-不要把 Control Plane 的 `PROJECT_ADMIN_TOKEN` 交给客户端。
+## Create a client
+
+Copy the API endpoint from your Project overview and use it as `baseUrl`. Create a Project API Key
+under **Settings → API Keys**. Keep the Control Plane's `PROJECT_ADMIN_TOKEN` on the server.
 
 ```dart
 import 'package:indiebase/indiebase.dart';
@@ -42,13 +44,14 @@ final indiebase = IndiebaseClient(
 final health = await indiebase.health();
 ```
 
-认证成功后，SDK 默认异步上报系统 Locale 地区、设备类型和操作系统，用于内置用户报表；不读取
-IP 地区、GPS 或设备 ID。创建 Client 时传入 `collectClientContext: false` 可关闭。
+After authentication, the SDK asynchronously reports the system locale region, device type, and
+operating system for built-in user reports. The device fields are limited to those three values.
+Set `collectClientContext: false` when creating the client to turn off reporting.
 
-如果传入了自有 `http.Client`，生命周期由应用管理；否则在不再使用 SDK 时调用
-`indiebase.close()`。
+If you supply an `http.Client`, your app manages its lifecycle. If the SDK creates the HTTP client,
+call `indiebase.close()` when you finish using it.
 
-## 登录与 Session
+## Sign in and manage sessions
 
 ```dart
 final result = await indiebase.auth.login(
@@ -64,20 +67,20 @@ if (token != null) {
 final currentUser = await indiebase.auth.me();
 ```
 
-注册、登录、Magic Link、密码重置和 Provider 换票成功后，SDK 会自动更新当前 Client
-内存中的 Session。应用仍负责使用 Keychain、Keystore 等平台安全存储持久化 Token。
-不要把 Session 写入日志或普通偏好设置。
+After successful registration, sign-in, magic link, password reset, or provider code exchange, the
+SDK updates the client's in-memory session. Persist the token in platform secure storage, such as
+Keychain or Keystore, and keep it out of logs and ordinary preferences.
 
-登出时同时撤销远端 Session 并清除应用保存的 Token：
+On sign-out, revoke the remote session and clear the saved token.
 
 ```dart
 await indiebase.auth.logout();
 await secureStorage.delete(key: 'indiebase_session');
 ```
 
-### Provider 登录
+### Sign in with an identity provider
 
-Hosted 登录由 Runtime 管理 state、nonce、PKCE 和 Provider callback：
+For hosted sign-in, the Runtime manages state, nonce, PKCE, and the provider callback.
 
 ```dart
 final url = indiebase.auth.authorizationUrl(AuthProvider.google);
@@ -88,8 +91,8 @@ final session = await indiebase.auth.exchangeHandoff(
 );
 ```
 
-Native 登录由应用创建并校验完整 Provider authorization transaction，再提交 Provider
-返回的 code：
+For native sign-in, create and validate the provider authorization transaction in your app, then
+exchange the returned authorization code.
 
 ```dart
 final session = await indiebase.auth.exchangeAuthorizationCode(
@@ -100,10 +103,10 @@ final session = await indiebase.auth.exchangeAuthorizationCode(
 );
 ```
 
-Tesla 需要同时传入选择的 Fleet API region。所有 Provider 登录都在 `auth` 下；
-`tesla` namespace 只包含 Tesla Fleet API 调用。
+For Tesla, also supply the selected Fleet API region. Use `auth` for provider sign-in and
+`tesla` for Fleet API calls.
 
-### Provider Token 刷新
+### Refresh provider tokens
 
 ```dart
 final result = await indiebase.auth.refreshProviderTokens(AuthProvider.tesla);
@@ -115,36 +118,41 @@ if (result.providerRefreshToken != null) {
 }
 ```
 
-支持 Apple、Google、GitHub、X 和 Tesla。使用当前 Indiebase Session 调用
-`POST /v1/auth/:provider/refresh`，无需上传 Provider refresh token。
-Runtime 先保存刷新后的凭据，再按对应 Provider 的 `returnAccessToken`、`returnRefreshToken`
-独立开关返回 token 副本；均关闭时只有 `refreshed: true`，token 字段为 `null`。
-此操作不续期 Indiebase Session。App 直连 Fleet 时自行更新内存和安全存储中的 token，
-SDK 不自动调度刷新。缺少或失效的 refresh token 返回 `401 provider_reauthorization_required`；Tesla 保留
-`tesla_reauthorization_required` / `tesla_authorization_required` 错误码。需重新完成 Provider 授权。
-社交 Provider 临时故障返回 `502 provider_refresh_failed`，保留现有 Grant，允许重试。
-Google 授权需 `access_type=offline`，X 需 `offline.access`；Hosted Flow 自动请求，Native Flow 由 App 请求。
-GitHub 需使用会签发 refresh token 的应用配置。旧授权没有 refresh token 时，须重新取得离线授权
-（Google 可能需要 `prompt=consent`）。此接口需要部署包含本改动的 Project Runtime。
+Apple, Google, GitHub, X, and Tesla support token refresh. The SDK calls
+`POST /v1/auth/:provider/refresh` using the current Indiebase session. The Runtime uses its stored
+provider refresh token, saves the refreshed credentials, and returns token copies according to
+the provider's `returnAccessToken` and `returnRefreshToken` settings. With both settings off,
+`refreshed` is `true` and the token fields are `null`. The Indiebase session keeps its original
+expiration.
 
-## 用户数据同步
+If your app calls Fleet directly, schedule refreshes in the app and update the token in memory and
+secure storage. Reauthorize the provider if a missing or invalid refresh token results in
+`401 provider_reauthorization_required`. Tesla uses `tesla_reauthorization_required` or
+`tesla_authorization_required`. A temporary social provider failure returns
+`502 provider_refresh_failed` and preserves the existing grant for retry.
 
-同步前必须在 Console 的 Project **Sync** 页面启用模块并创建 collection，例如
-`trips` 或 `settings`。collection 名称必须匹配 `[a-z][a-z0-9_-]{0,62}`。
+Google requires `access_type=offline` and X requires `offline.access`. Hosted OAuth requests these
+automatically. Apps that manage OAuth themselves must request them. Configure GitHub to issue
+refresh tokens. If an existing grant has no refresh token, request offline access again. Google may
+require `prompt=consent`. Use a deployed Project Runtime that supports the refresh endpoint.
 
-同步边界如下：
+## Sync user data
 
-- Runtime 只同步当前已登录 End User 的 JSON object、revision 和 Tombstone。
-- `cursor` 按 Project、End User 和 collection 独立保存，并被当作服务端不透明令牌。
-- SDK 不提供远程条件查询。地点、时间、FTS、RTree 和组合条件都查询应用自己的本地表。
-- 一次 exchange 最多上传 6 条 mutation；`SyncEngine` 会自动分批并拉完所有分页。
-- `recordId` 标识长期记录；`mutationId` 标识一次可幂等重试的写入，重试时不能重新生成。
+Before syncing, enable the module on the Project's **Sync** page in the Console and create a
+collection such as `trips` or `settings`. Collection names must match `[a-z][a-z0-9_-]{0,62}`.
 
-### 推荐：使用现有本地数据库
+- The Runtime syncs JSON objects, revisions, and tombstones for the signed-in end user.
+- Store the opaque server cursor separately for each Project, end user, and collection.
+- Run location, date, full-text, spatial, and compound queries against your app's local tables.
+- Each exchange accepts up to six mutations. `SyncEngine` batches mutations and fetches all pages.
+- A `recordId` identifies a record throughout its lifetime. A `mutationId` identifies a single
+  idempotent write and must stay the same across retries.
 
-`SyncEngine` 不绑定 Drift 或 SQLite。应用提供 `SyncStoreAdapter`，负责读取 Outbox，
-并在一个本地 transaction 中完成业务表更新、mutation 结果、revision、冲突和 cursor
-提交：
+### Use your existing database
+
+`SyncEngine` works with any database through a `SyncStoreAdapter`. The adapter reads the outbox
+and commits business table changes, mutation results, revisions, conflicts, and the cursor in one
+local transaction.
 
 ```dart
 final me = await indiebase.auth.me();
@@ -164,18 +172,19 @@ final engine = SyncEngine(
 final result = await engine.syncNow(scope, 'trips');
 ```
 
-同一 scope 和 collection 的并发 `syncNow` 会合并为 single-flight；同步期间再次调用会
-安排一次补偿同步。`429` 和 `5xx` 默认最多尝试 3 次。用户登出或切换账号后，
-`scopeGuard` 应立即返回 `false`，此时会抛出 `SyncScopeInactive`。Runtime 返回
-`Retry-After` 时 Engine 会优先按服务端秒数等待，不会立即耗尽有限重试次数。
+Concurrent `syncNow` calls for the same scope and collection share one in-flight operation. A call
+made during sync also schedules a follow-up pass. By default, the engine makes up to three attempts
+for `429` and `5xx` responses. If the Runtime returns `Retry-After`, the engine waits for the specified
+number of seconds before retrying. Make `scopeGuard` return `false` as soon as the user signs out or
+switches accounts. The engine then throws `SyncScopeInactive`.
 
-Drift 应用直接使用可选的 [`indiebase_sync_drift`](../dart_sync_drift/README.md)；它复用
-应用已有数据库，不打开第二个 SQLite 文件。`sqflite`、原生 SQLite、Isar 或其他本地库
-实现相同的两个 `SyncStoreAdapter` 方法即可。
+Drift apps can use the optional [`indiebase_sync_drift`](../dart_sync_drift/README.md) adapter with
+their existing database. For `sqflite`, native SQLite, Isar, or another local database, implement
+the same two `SyncStoreAdapter` methods.
 
-### 不使用 SyncEngine：直接 exchange
+### Exchange changes directly
 
-应用也可以直接控制 Outbox 和 transaction：
+Call `exchange` directly to manage your own outbox and transactions.
 
 ```dart
 final response = await indiebase.sync.exchange(
@@ -195,12 +204,12 @@ if (response.hasMore) {
 }
 ```
 
-只有整个响应成功写入本地后才能保存 `nextCursor`。如果 transaction 失败，保留旧 cursor
-和原 mutation，使用相同 `mutationId` 重试。
+Save `nextCursor` only after the full response is committed locally. If the transaction fails, keep
+the previous cursor and original mutations, then retry with the same `mutationId` values.
 
-## 错误处理
+## Handle errors
 
-Runtime 失败统一抛出 `IndiebaseError`：
+The SDK reports Runtime failures as `IndiebaseError`.
 
 ```dart
 try {
@@ -216,29 +225,30 @@ try {
 }
 ```
 
-业务冲突不是 transport 异常。Store 应保留本地数据和远端版本，由应用明确选择接受远端、
-合并后重试本地，或丢弃被拒绝的 mutation。
+Resolve record conflicts in your application. Keep both the local data and the remote version until
+the app decides to accept the remote change, merge and retry, or discard a rejected mutation.
 
-`sync_collection_gone` 表示 Project 管理员已永久删除该 collection。应用应停止自动同步并
-决定清理还是迁移本地业务数据和 Outbox。Dart Client SDK 不提供 collection 管理或删除方法。
+`sync_collection_gone` means a Project administrator permanently deleted the collection. Stop
+automatic sync for the collection and decide whether to clear or migrate its local data and outbox.
+Manage collections in the Console.
 
-## API 领域
+## API groups
 
-| 领域 | 用途 |
+| API | Purpose |
 | --- | --- |
-| `auth` | 注册、登录、Session、邮箱验证、Magic Link、密码重置和 Provider 登录 |
-| `sync` | 用户数据增量交换与数据库无关的 `SyncEngine` |
-| `storage` | 用户私有文件上传、列表、下载和删除 |
-| `iap` | IAP catalog 与购买校验接口 |
-| `payments` | 在线支付接口 |
-| `tesla` | Tesla Fleet API 调用，不包含 Tesla 登录 |
-| `plugin(slug)` | 调用已安装插件的 `/v1/plugins/:slug/*` 路由 |
-| `extension` | 调用 Code Project 自定义 `/v1/app/*` 业务路由 |
+| `auth` | Registration, sign-in, sessions, email verification, magic links, password resets, and provider sign-in |
+| `sync` | Incremental user data exchange and a database-independent `SyncEngine` |
+| `storage` | Upload, list, download, and delete private user files |
+| `iap` | In-app purchase catalog and verification |
+| `payments` | Online payments |
+| `tesla` | Tesla Fleet API calls |
+| `plugin(slug)` | Call `/v1/plugins/:slug/*` routes on installed plugins |
+| `extension` | Call custom `/v1/app/*` routes on Code Projects |
 
-Project Runtime 同时在 `/docs` 提供交互式 API Reference，并在 `/openapi.json` 提供
-OpenAPI 3.1 文档。
+Each Project Runtime serves the interactive API reference at `/docs` and its OpenAPI 3.1 definition
+at `/openapi.json`.
 
-## 插件 API
+## Plugin APIs
 
 ```dart
 final plugin = indiebase.plugin('expo-updates');
@@ -252,6 +262,7 @@ final response = await plugin.fetch(
 );
 ```
 
-`plugin.json<T>()` 用于 JSON 接口，`plugin.fetch()` 用于二进制或自定义响应。SDK 复用当前
-Client 的 API Key、Session 和错误边界，并拒绝非法 Plugin slug 与父目录路径。App 只访问
-Project Runtime，不保存 Plugin Worker 地址。安装和管理流程见[插件文档](../../docs/plugins.md)。
+Use `plugin.json<T>()` for JSON endpoints and `plugin.fetch()` for binary or custom responses. The
+SDK reuses the client's API key, session, and error handling and rejects invalid plugin slugs and
+parent directory paths. Plugin requests go through the Project Runtime. Install and manage plugins
+in the Console.

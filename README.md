@@ -1,13 +1,15 @@
 # Indiebase SDKs
 
-Indiebase Project Runtime 客户端 SDK 与共享 HTTP contract。
+Client SDKs and shared HTTP contracts for the Indiebase Project Runtime.
 
 - [TypeScript / JavaScript](./typescript/README.md)
 - [Dart / Flutter](./dart/README.md)
-- [Dart Drift 同步适配器](./dart_sync_drift/README.md)
-- [共享 HTTP contract](./contracts/AGENTS.md)
+- [Drift sync adapter for Dart](./dart_sync_drift/README.md)
+- [Shared HTTP contracts](./contracts/)
 
-从本仓库根目录运行 TypeScript SDK 和 contract 检查：
+## Development
+
+Run the TypeScript SDK and contract checks from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -16,6 +18,7 @@ pnpm --filter @indiebase/sdk typecheck
 pnpm --filter @indiebase/sdk test
 ```
 
-分别进入 `dart/` 和 `dart_sync_drift/`，执行 `dart pub get`、`dart analyze` 和 `dart test`。
+Run `dart pub get`, `dart analyze`, and `dart test` in both `dart/` and `dart_sync_drift/`.
 
-Indiebase 主仓库在 `sdks/` 引用本仓库。更新主仓库前，先推送这里的提交，再更新主仓库的 submodule 指针。
+The main Indiebase repository pins this repository as a Git submodule at `sdks/`. Push SDK changes
+here before updating the submodule reference in the main repository.
