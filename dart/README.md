@@ -12,17 +12,17 @@
 dependencies:
   indiebase:
     git:
-      url: https://github.com/han9088/indiebase3.git
-      ref: worker
-      path: sdks/dart
+      url: https://github.com/indiebase/sdks.git
+      ref: main
+      path: dart
 ```
 
-仓库内开发使用本地路径：
+将本仓库克隆到应用旁边的 `sdks/` 时，可以使用本地路径：
 
 ```yaml
 dependencies:
   indiebase:
-    path: ../indiebase/sdks/dart
+    path: ../sdks/dart
 ```
 
 ## 创建 Client

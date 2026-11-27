@@ -1,0 +1,22 @@
+{
+  "name": "@indiebase/contracts",
+  "version": "0.0.1-alpha.1",
+  "files": [
+    "src"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "alpha"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

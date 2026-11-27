@@ -20,14 +20,14 @@
 dependencies:
   indiebase:
     git:
-      url: https://github.com/han9088/indiebase3.git
-      ref: f9dfb0db4326973ec9e3ebda8d0a6f10d67c898e
-      path: sdks/dart
+      url: https://github.com/indiebase/sdks.git
+      ref: <同一 SDK 提交的 SHA>
+      path: dart
   indiebase_sync_drift:
     git:
-      url: https://github.com/han9088/indiebase3.git
-      ref: f9dfb0db4326973ec9e3ebda8d0a6f10d67c898e
-      path: sdks/dart_sync_drift
+      url: https://github.com/indiebase/sdks.git
+      ref: <同一 SDK 提交的 SHA>
+      path: dart_sync_drift
 ```
 
 ```dart

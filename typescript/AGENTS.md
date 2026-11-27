@@ -1,7 +1,5 @@
 # AGENTS.md — `@indiebase/sdk`
 
-本文件补充仓库根目录的 `AGENTS.md`。
-
 ## 用途
 
 应用代码调用 Project Worker 的 TypeScript 客户端，按领域封装认证、IAP、在线支付、
