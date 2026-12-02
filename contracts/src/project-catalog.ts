@@ -14,6 +14,7 @@ export interface ClientApplication {
 }
 
 export interface ProjectEntitlement {
+  trialDurationMinutes?: number | null;
   id: string;
   key: string;
   name: string;

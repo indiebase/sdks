@@ -9,6 +9,13 @@ class PaymentsApi {
         parseMap(await _transport.json('/v1/payments/storefront')),
       );
 
+  Future<Uri> openBillingPortal(String checkoutId) async {
+    final data = parseMap(await _transport.json(
+        '/v1/payments/checkouts/${Uri.encodeComponent(checkoutId)}/portal',
+        method: 'POST'));
+    return Uri.parse(parseString(data['url']));
+  }
+
   Future<PaymentCheckout> createCheckout({
     required String offerKey,
     required String idempotencyKey,

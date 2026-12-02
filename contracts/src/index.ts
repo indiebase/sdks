@@ -461,6 +461,23 @@ export interface IapAccount {
   googleObfuscatedAccountId: string;
 }
 
+export interface Membership {
+  entitlementKey: string;
+  source: string;
+  active: boolean;
+  expiresAt: number | null;
+  status: string;
+  billingStatus: string | null;
+  autoRenews: boolean | null;
+  managementUrl: string | null;
+  paddleCheckoutId: string | null;
+}
+
+export interface AccountMemberships {
+  memberships: Membership[];
+  availableTrials: Array<{ entitlementKey: string; durationMinutes: number }>;
+}
+
 export interface AccountAccess {
   entitlements: Array<{
     key: string;

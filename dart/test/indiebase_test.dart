@@ -7,6 +7,37 @@ import 'package:indiebase/indiebase.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test(
+      'reads account access separately from renewal and starts a configured trial',
+      () async {
+    final client = IndiebaseClient(
+        baseUrl: 'https://app.example',
+        sessionToken: 'session',
+        httpClient: MockClient((request) async {
+          final payload = switch (request.url.path) {
+            '/v1/entitlements/memberships' =>
+              '{"memberships":[{"entitlementKey":"pro","source":"paddle","active":false,"status":"refunded","billingStatus":"active","autoRenews":true,"paddleCheckoutId":"check"}],"availableTrials":[{"entitlementKey":"basic","durationMinutes":47}]}',
+            '/v1/entitlements/basic/trial' => '{"expiresAt":123}',
+            '/v1/payments/checkouts/check/portal' =>
+              '{"url":"https://customer-portal.paddle.com/example"}',
+            _ => throw StateError('Unknown route')
+          };
+          expect(request.method,
+              request.url.path.endsWith('/memberships') ? 'GET' : 'POST');
+          return http.Response(payload, 200);
+        }));
+    final account = await client.entitlements.memberships();
+    expect(account.memberships.single.active, isFalse);
+    expect(account.memberships.single.autoRenews, isTrue);
+    expect(account.availableTrials.single.durationMinutes, 47);
+    expect(await client.entitlements.startTrial('basic'), 123);
+    expect(
+        (await client.payments.openBillingPortal(
+                account.memberships.single.paddleCheckoutId!))
+            .host,
+        'customer-portal.paddle.com');
+    client.close();
+  });
   test('resends the verification email for the current session', () async {
     final client = IndiebaseClient(
       baseUrl: 'https://app.example',

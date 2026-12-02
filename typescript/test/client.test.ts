@@ -639,6 +639,32 @@ describe("IndiebaseClient", () => {
     });
   });
 
+  it("requests account memberships, starts a trial and opens an owned checkout portal", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ memberships: [], availableTrials: [{ entitlementKey: "pro", durationMinutes: 45 }] }),
+      )
+      .mockResolvedValueOnce(Response.json({ expiresAt: 123 }))
+      .mockResolvedValueOnce(Response.json({ url: "https://customer-portal.paddle.com/example" }));
+    const client = new IndiebaseClient({
+      baseUrl: "https://app.example",
+      apiKey: "test",
+      sessionToken: "session",
+      fetch,
+    });
+    expect((await client.entitlements.memberships()).availableTrials[0]?.durationMinutes).toBe(45);
+    await expect(client.entitlements.startTrial("pro")).resolves.toEqual({ expiresAt: 123 });
+    await expect(client.payments.openBillingPortal("checkout")).resolves.toEqual({
+      url: "https://customer-portal.paddle.com/example",
+    });
+    expect(fetch.mock.calls.map(([url, init]) => [new URL(String(url)).pathname, init?.method ?? "GET"])).toEqual([
+      ["/v1/entitlements/memberships", "GET"],
+      ["/v1/entitlements/pro/trial", "POST"],
+      ["/v1/payments/checkouts/checkout/portal", "POST"],
+    ]);
+  });
+
   it("loads the payment storefront and creates an authenticated checkout", async () => {
     const storefront = {
       provider: "paddle",

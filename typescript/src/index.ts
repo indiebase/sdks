@@ -7,6 +7,8 @@ export type {
   AuthorizationUrlOptions,
   CreatePaymentCheckoutRequest,
   AccountAccess,
+  AccountMemberships,
+  Membership,
   IapAccount,
   IapVerificationResult,
   JsonObject,
