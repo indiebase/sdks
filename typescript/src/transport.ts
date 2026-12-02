@@ -124,6 +124,8 @@ export class RuntimeTransport {
     const request: RequestInit = {
       ...init,
       headers,
+      // Project credentials are scoped to this runtime. A checkout URL is opened separately.
+      ...(this.#apiKey || this.#sessionToken ? { redirect: "manual" } : {}),
     };
     if (this.sessionTransport === "cookie") request.credentials = "include";
 
@@ -138,6 +140,8 @@ function normalizeBaseUrl(value: string): string {
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new TypeError("Indiebase baseUrl must use http or https");
   }
+  if (url.username || url.password || url.search || url.hash)
+    throw new TypeError("Indiebase baseUrl must be an origin and optional path");
   return url.toString().replace(/\/+$/, "");
 }
 

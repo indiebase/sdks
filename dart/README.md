@@ -27,6 +27,8 @@ dependencies:
 
 Run `flutter pub get` for a Flutter app or `dart pub get` for a Dart app.
 
+Use `client.entitlements.access()` to read membership from all purchase channels. Redeem a project code with `client.entitlements.redeem(code)`.
+
 ## Create a client
 
 Copy the API endpoint from your Project overview and use it as `baseUrl`. Create a Project API Key

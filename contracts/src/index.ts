@@ -461,7 +461,7 @@ export interface IapAccount {
   googleObfuscatedAccountId: string;
 }
 
-export interface IapAccess {
+export interface AccountAccess {
   entitlements: Array<{
     key: string;
     source: string;
@@ -481,6 +481,7 @@ export interface IapVerificationResult {
 
 export type LicenseKeyDuration = "month" | "year" | "days" | "permanent";
 export const maxLicenseKeyDurationDays = 36_500;
+export const maxLicenseKeyBatchSize = 100;
 
 export interface LicenseKey {
   id: string;

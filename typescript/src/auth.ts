@@ -17,6 +17,9 @@ import type {
 import type { RuntimeTransport } from "./transport";
 
 export class AuthApi {
+  private sessionRevision = 0;
+  private cookieSessionWrite: Promise<void> | undefined;
+
   constructor(private readonly transport: RuntimeTransport) {}
 
   get sessionToken(): string | undefined {
@@ -24,11 +27,12 @@ export class AuthApi {
   }
 
   setSessionToken(token: string | undefined): void {
+    this.sessionRevision++;
     this.transport.setSessionToken(token);
   }
 
   async register(credentials: EmailPasswordRequest): Promise<AppUserResponse> {
-    return this.withSession(
+    return this.withSession(() =>
       this.transport.json("/v1/auth/register", {
         method: "POST",
         body: { ...credentials, sessionTransport: this.transport.sessionTransport },
@@ -37,7 +41,7 @@ export class AuthApi {
   }
 
   async login(credentials: EmailPasswordRequest): Promise<AppUserResponse> {
-    return this.withSession(
+    return this.withSession(() =>
       this.transport.json("/v1/auth/login", {
         method: "POST",
         body: { ...credentials, sessionTransport: this.transport.sessionTransport },
@@ -60,7 +64,7 @@ export class AuthApi {
   }
 
   async exchangeMagicLink({ code }: MagicLinkSessionRequest): Promise<AppUserResponse> {
-    return this.withSession(
+    return this.withSession(() =>
       this.transport.json("/v1/auth/magic-link/session", {
         method: "POST",
         body: { code, sessionTransport: this.transport.sessionTransport },
@@ -73,7 +77,7 @@ export class AuthApi {
   }
 
   async confirmPasswordReset({ token, password }: PasswordResetRequest): Promise<AppUserResponse> {
-    return this.withSession(
+    return this.withSession(() =>
       this.transport.json("/v1/auth/password-reset/confirm", {
         method: "POST",
         body: { token, password, sessionTransport: this.transport.sessionTransport },
@@ -95,13 +99,13 @@ export class AuthApi {
     provider: AuthProvider,
     input: AuthorizationCodeExchangeRequest,
   ): Promise<AuthorizationCodeExchangeResponse> {
-    return this.withSession(
+    return this.withSession(() =>
       this.transport.json(`/v1/auth/${provider}/native/session`, { method: "POST", body: input }),
     );
   }
 
   async exchangeHandoff(provider: AuthProvider, code: string): Promise<AppUserResponse> {
-    return this.withSession(
+    return this.withSession(() =>
       this.transport.json(`/v1/auth/${provider}/session`, {
         method: "POST",
         body: { code, sessionTransport: this.transport.sessionTransport },
@@ -110,19 +114,42 @@ export class AuthApi {
   }
 
   async logout(): Promise<void> {
-    await this.transport.request("/v1/auth/logout", { method: "POST" });
-    this.transport.setSessionToken(undefined);
+    await this.sessionWrite(
+      () => this.transport.request("/v1/auth/logout", { method: "POST" }),
+      () => this.transport.setSessionToken(undefined),
+    );
   }
 
   refreshProviderTokens(provider: AuthProvider): Promise<ProviderTokenRefreshResponse> {
     return this.transport.json(`/v1/auth/${provider}/refresh`, { method: "POST" });
   }
 
-  private async withSession<T extends AppUserResponse>(response: Promise<T>): Promise<T> {
-    const result = await response;
-    if (result.sessionToken || this.transport.sessionTransport === "cookie")
-      this.transport.setSessionToken(result.sessionToken);
-    this.transport.recordClientContext();
+  private withSession<T extends AppUserResponse>(request: () => Promise<T>): Promise<T> {
+    return this.sessionWrite(request, (result) => {
+      if (result.sessionToken || this.transport.sessionTransport === "cookie")
+        this.transport.setSessionToken(result.sessionToken);
+      this.transport.recordClientContext();
+    });
+  }
+
+  private sessionWrite<T>(request: () => Promise<T>, apply: (value: T) => void): Promise<T> {
+    const revision = ++this.sessionRevision;
+    // Browsers apply Set-Cookie before fetch resolves, so cookie writes must reach the server in order.
+    const response = this.cookieSessionWrite ? this.cookieSessionWrite.then(request) : request();
+    const result = response.then((value) => {
+      if (revision === this.sessionRevision) apply(value);
+      return value;
+    });
+    if (this.transport.sessionTransport === "cookie") {
+      const pending = result.then(
+        () => {},
+        () => {},
+      );
+      this.cookieSessionWrite = pending;
+      void pending.then(() => {
+        if (this.cookieSessionWrite === pending) this.cookieSessionWrite = undefined;
+      });
+    }
     return result;
   }
 }

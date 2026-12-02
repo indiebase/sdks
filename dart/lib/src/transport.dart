@@ -123,6 +123,7 @@ class RuntimeTransport {
     List<int>? bodyBytes,
   }) async {
     final request = http.Request(method, url(path));
+    if (apiKey != null || sessionToken != null) request.followRedirects = false;
     request.headers.addAll({
       if (sessionToken != null) 'Authorization': 'Bearer $sessionToken',
       if (apiKey != null) 'X-Indiebase-Key': apiKey!,
@@ -191,12 +192,16 @@ int? _retryAfterSeconds(http.Response response) {
 
 String _normalizeBaseUrl(String value) {
   final uri = Uri.parse(value);
-  if (!uri.hasScheme || (uri.scheme != 'http' && uri.scheme != 'https')) {
+  if (uri.host.isEmpty || (uri.scheme != 'http' && uri.scheme != 'https')) {
     throw ArgumentError.value(
       value,
       'baseUrl',
       'Indiebase baseUrl must use http or https',
     );
+  }
+  if (uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+    throw ArgumentError.value(value, 'baseUrl',
+        'Indiebase baseUrl must be an origin and optional path');
   }
   return value.replaceFirst(RegExp(r'/+$'), '');
 }

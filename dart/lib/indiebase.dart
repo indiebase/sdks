@@ -1,5 +1,6 @@
 export 'src/auth.dart';
 export 'src/client.dart';
+export 'src/entitlements.dart';
 export 'src/extension.dart';
 export 'src/iap.dart';
 export 'src/payments.dart';

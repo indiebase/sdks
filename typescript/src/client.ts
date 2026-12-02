@@ -1,6 +1,7 @@
 import type { HealthResponse } from "@indiebase/contracts";
 
 import { AuthApi } from "./auth";
+import { EntitlementsApi } from "./entitlements";
 import { ExtensionApi } from "./extension";
 import { IapApi } from "./iap";
 import { PaymentsApi } from "./payments";
@@ -15,6 +16,7 @@ export type IndiebaseClientOptions = RuntimeTransportOptions;
 export class IndiebaseClient {
   readonly auth: AuthApi;
   readonly extension: ExtensionApi;
+  readonly entitlements: EntitlementsApi;
   readonly iap: IapApi;
   readonly payments: PaymentsApi;
   readonly storage: StorageApi;
@@ -26,6 +28,7 @@ export class IndiebaseClient {
     this.#transport = new RuntimeTransport(options);
     this.auth = new AuthApi(this.#transport);
     this.extension = new ExtensionApi(this.#transport);
+    this.entitlements = new EntitlementsApi(this.#transport);
     this.iap = new IapApi(this.#transport);
     this.payments = new PaymentsApi(this.#transport);
     this.storage = new StorageApi(this.#transport);

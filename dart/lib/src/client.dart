@@ -1,6 +1,7 @@
 import 'package:http/http.dart' as http;
 
 import 'auth.dart';
+import 'entitlements.dart';
 import 'extension.dart';
 import 'iap.dart';
 import 'payments.dart';
@@ -26,6 +27,7 @@ class IndiebaseClient {
         ) {
     auth = AuthApi(_transport);
     extension = ExtensionApi(_transport);
+    entitlements = EntitlementsApi(_transport);
     iap = IapApi(_transport);
     payments = PaymentsApi(_transport);
     storage = StorageApi(_transport);
@@ -36,6 +38,7 @@ class IndiebaseClient {
   final RuntimeTransport _transport;
   late final AuthApi auth;
   late final ExtensionApi extension;
+  late final EntitlementsApi entitlements;
   late final IapApi iap;
   late final PaymentsApi payments;
   late final StorageApi storage;

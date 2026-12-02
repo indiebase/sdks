@@ -578,7 +578,7 @@ describe("IndiebaseClient", () => {
       transactionId: "transaction-1",
       granted: true,
     });
-    await expect(client.iap.access()).resolves.toEqual({ entitlements: [], consumableBalances: [] });
+    await expect(client.entitlements.access()).resolves.toEqual({ entitlements: [], consumableBalances: [] });
 
     expect(fetch.mock.calls[0]![0]).toBe("https://app.example/v1/iap/purchases/apple");
     expect(fetch.mock.calls[0]![1]).toMatchObject({
@@ -706,4 +706,48 @@ describe("IndiebaseClient", () => {
     await Promise.resolve();
     expect(optedOutFetch).toHaveBeenCalledTimes(1);
   });
+});
+
+it("reads shared access and redeems through the current session", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ entitlements: [], consumableBalances: [] }))
+    .mockResolvedValueOnce(Response.json({ entitlementKey: "pro" }));
+  const client = new IndiebaseClient({ baseUrl: "https://app.example", sessionToken: "member", fetch });
+  await client.entitlements.access();
+  await expect(client.entitlements.redeem("code")).resolves.toEqual({ entitlementKey: "pro" });
+  const [url, init] = fetch.mock.calls[1]!;
+  expect(url).toBe("https://app.example/v1/entitlements/redeem");
+  expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer member");
+  expect(init?.body).toBe(JSON.stringify({ code: "code" }));
+  expect(init?.redirect).toBe("manual");
+});
+
+it("keeps a newer bearer session when a previous logout finishes", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const client = new IndiebaseClient({
+    baseUrl: "https://app.example",
+    sessionToken: "first",
+    fetch: () => pending.promise,
+  });
+  const logout = client.auth.logout();
+  client.auth.setSessionToken("second");
+  pending.resolve(new Response(null, { status: 204 }));
+  await logout;
+  expect(client.auth.sessionToken).toBe("second");
+});
+
+it("sends browser login and logout in order even if the login fails", async () => {
+  const pending = Promise.withResolvers<Response>();
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const client = new IndiebaseClient({ baseUrl: "https://app.example", sessionTransport: "cookie", fetch });
+  const login = client.auth.login({ email: "member@example.com", password: "password" }).catch(() => {});
+  const logout = client.auth.logout();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  pending.resolve(new Response(null, { status: 401 }));
+  await Promise.all([login, logout]);
+  expect(fetch.mock.calls[1]![0]).toBe("https://app.example/v1/auth/logout");
 });

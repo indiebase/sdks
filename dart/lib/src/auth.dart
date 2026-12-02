@@ -4,9 +4,13 @@ class AuthApi {
   AuthApi(this._transport);
 
   final RuntimeTransport _transport;
+  int _sessionRevision = 0;
 
   String? get sessionToken => _transport.sessionToken;
-  set sessionToken(String? value) => _transport.sessionToken = value;
+  set sessionToken(String? value) {
+    _sessionRevision++;
+    _transport.sessionToken = value;
+  }
 
   Future<AppUserResponse> register({
     required String email,
@@ -107,8 +111,9 @@ class AuthApi {
       });
 
   Future<void> logout() async {
+    final revision = ++_sessionRevision;
     await _transport.request('/v1/auth/logout', method: 'POST');
-    _transport.sessionToken = null;
+    if (revision == _sessionRevision) _transport.sessionToken = null;
   }
 
   Future<ProviderTokenRefreshResponse> refreshProviderTokens(
@@ -135,9 +140,11 @@ class AuthApi {
     String path,
     Map<String, Object?> body,
   ) async {
+    final revision = ++_sessionRevision;
     final result = AppUserResponse.fromJson(
       parseMap(await _transport.json(path, method: 'POST', body: body)),
     );
+    if (revision != _sessionRevision) return result;
     _transport.sessionToken = result.sessionToken ?? _transport.sessionToken;
     _transport.recordClientContext();
     return result;

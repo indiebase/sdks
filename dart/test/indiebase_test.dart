@@ -7,6 +7,42 @@ import 'package:indiebase/indiebase.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('a previous logout cannot clear a newer session', () async {
+    final pending = Completer<http.Response>();
+    final client = IndiebaseClient(
+        baseUrl: 'https://app.example',
+        sessionToken: 'first',
+        httpClient: MockClient((_) => pending.future));
+    final logout = client.auth.logout();
+    client.auth.sessionToken = 'second';
+    pending.complete(http.Response('', 204));
+    await logout;
+    expect(client.auth.sessionToken, 'second');
+    client.close();
+  });
+
+  test('reads shared membership and redeems with the current session',
+      () async {
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      sessionToken: 'member',
+      httpClient: MockClient((request) async {
+        expect(request.headers['Authorization'], 'Bearer member');
+        expect(request.followRedirects, isFalse);
+        if (request.url.path == '/v1/entitlements/access') {
+          return http.Response(
+              '{"entitlements":[],"consumableBalances":[]}', 200);
+        }
+        expect(request.url.path, '/v1/entitlements/redeem');
+        expect(jsonDecode(request.body), {'code': 'code'});
+        return http.Response('{"entitlementKey":"pro"}', 200);
+      }),
+    );
+    expect((await client.entitlements.access()).entitlements, isEmpty);
+    expect(await client.entitlements.redeem('code'), 'pro');
+    client.close();
+  });
+
   test('keeps pending client context isolated when the session changes',
       () async {
     final pending = Completer<http.Response>();

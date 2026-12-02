@@ -9,6 +9,8 @@ and include its `typescript/` and `contracts/` packages in your workspace. Add
 `"@indiebase/sdk": "workspace:*"` to your application's dependencies, then run `pnpm install` from
 the workspace root. Your build tool must support dependencies that export TypeScript source.
 
+Use `client.entitlements.access()` to read membership from all purchase channels. Redeem a project code with `client.entitlements.redeem(code)`.
+
 ## Create a client
 
 ```ts
