@@ -62,6 +62,10 @@ export class RuntimeTransport {
     return this.#sessionToken;
   }
 
+  get sessionGeneration(): number {
+    return this.#sessionGeneration;
+  }
+
   setSessionToken(token: string | undefined): void {
     if (token !== this.#sessionToken || this.sessionTransport === "cookie") {
       this.#clientContextRecorded = false;

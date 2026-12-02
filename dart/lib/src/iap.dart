@@ -5,9 +5,28 @@ class IapApi {
   IapApi(this._transport);
 
   final RuntimeTransport _transport;
+  IapAccount? _account;
+  int? _accountGeneration;
 
-  Future<IapAccount> account() async =>
-      IapAccount.fromJson(parseMap(await _transport.json('/v1/iap/account')));
+  Future<IapAccount> account() async {
+    final generation = _transport.sessionGeneration;
+    final cached = _account;
+    if (_transport.sessionToken != null &&
+        _accountGeneration == generation &&
+        cached != null) {
+      return cached;
+    }
+    final account =
+        IapAccount.fromJson(parseMap(await _transport.json('/v1/iap/account')));
+    if (_transport.sessionGeneration != generation) {
+      throw StateError('The purchase account changed during the request');
+    }
+    if (_transport.sessionToken != null) {
+      _account = account;
+      _accountGeneration = generation;
+    }
+    return account;
+  }
 
   Future<IapVerificationResult> verifyApple(
     String transactionId, {

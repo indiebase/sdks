@@ -44,6 +44,7 @@ class RuntimeTransport {
   int _sessionGeneration = 0;
 
   String? get sessionToken => _sessionToken;
+  int get sessionGeneration => _sessionGeneration;
 
   set sessionToken(String? value) {
     if (value != _sessionToken) {

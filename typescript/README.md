@@ -78,6 +78,12 @@ The Paddle.js overlay runs in the browser. In React Native, start Apple or Googl
 your app's StoreKit or Play Billing integration, then verify them with `iap.verifyApple()` or
 `iap.verifyGoogle()`.
 
+## iOS purchases during a Runtime outage
+
+Fetch `iap.account()` after signing in. A native client reuses this binding in the same bearer session. Save the Apple UUID in secure storage per project and user to cover a cold start. Pass the saved UUID to StoreKit when the user taps Buy. StoreKit can complete payment while Indiebase is unavailable. An account-linked first purchase needs a binding prepared online.
+
+If Apple confirms payment while account delivery is pending, keep the transaction unfinished and retry `iap.verifyApple(transactionId)` for its original account when the Runtime returns. Finish after delivery. Use StoreKit’s verified current entitlements for device-local membership and Indiebase’s reconciled entitlements for server and cross-platform access.
+
 ## Refresh provider tokens
 
 ```ts

@@ -639,6 +639,49 @@ describe("IndiebaseClient", () => {
     });
   });
 
+  it("reuses the prepared store account during a Runtime outage only for its bearer session", async () => {
+    const account = { appleAppAccountToken: "71e86d34-4848-4121-b91a-3c10ec836499", googleObfuscatedAccountId: "a" };
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json(account))
+      .mockRejectedValue(new TypeError("Runtime unavailable"));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", sessionToken: "first", fetch });
+    (await client.iap.account()).appleAppAccountToken = "mutated";
+    await expect(client.iap.account()).resolves.toEqual(account);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await expect(client.iap.verifyApple("transaction")).rejects.toThrow("Runtime unavailable");
+    client.auth.setSessionToken("second");
+    await expect(client.iap.account()).rejects.toThrow("Runtime unavailable");
+  });
+
+  it("discards a pending store account response after a session switch", async () => {
+    let resolve!: (response: Response) => void;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockReturnValueOnce(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      )
+      .mockRejectedValue(new TypeError("Runtime unavailable"));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", sessionToken: "first", fetch });
+    const pending = client.iap.account();
+    client.auth.setSessionToken("second");
+    resolve(Response.json({ appleAppAccountToken: "old", googleObfuscatedAccountId: "old" }));
+    await expect(pending).rejects.toThrow("purchase account changed");
+    await expect(client.iap.account()).rejects.toThrow("Runtime unavailable");
+  });
+
+  it("looks up cookie-based purchase accounts for each request", async () => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ appleAppAccountToken: "first", googleObfuscatedAccountId: "first" }))
+      .mockResolvedValueOnce(Response.json({ appleAppAccountToken: "second", googleObfuscatedAccountId: "second" }));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", sessionTransport: "cookie", fetch });
+    expect((await client.iap.account()).appleAppAccountToken).toBe("first");
+    expect((await client.iap.account()).appleAppAccountToken).toBe("second");
+  });
+
   it("requests account memberships, starts a trial and opens an owned checkout portal", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()

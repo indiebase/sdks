@@ -29,6 +29,12 @@ Run `flutter pub get` for a Flutter app or `dart pub get` for a Dart app.
 
 Use `client.entitlements.access()` to read membership from all purchase channels. Redeem a project code with `client.entitlements.redeem(code)`.
 
+## iOS purchases during a Runtime outage
+
+Fetch `iap.account()` after signing in. A native client reuses this binding in the same bearer session. Save the Apple UUID in secure storage per project and user to cover a cold start. Pass the saved UUID to StoreKit when the user taps Buy. StoreKit can complete payment while Indiebase is unavailable. An account-linked first purchase needs a binding prepared online.
+
+If Apple confirms payment while account delivery is pending, keep the transaction unfinished and retry `iap.verifyApple(transactionId)` for its original account when the Runtime returns. Finish after delivery. Use StoreKit’s verified current entitlements for device-local membership and Indiebase’s reconciled entitlements for server and cross-platform access.
+
 ## Create a client
 
 Copy the API endpoint from your Project overview and use it as `baseUrl`. Create a Project API Key

@@ -8,6 +8,50 @@ import 'package:test/test.dart';
 
 void main() {
   test(
+      'uses the prepared store account during an outage only for its bearer session',
+      () async {
+    var requests = 0;
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      sessionToken: 'first',
+      httpClient: MockClient((request) async {
+        requests++;
+        if (requests > 1) throw http.ClientException('Runtime unavailable');
+        return http.Response(
+            '{"appleAppAccountToken":"71e86d34-4848-4121-b91a-3c10ec836499","googleObfuscatedAccountId":"a"}',
+            200);
+      }),
+    );
+    final prepared = await client.iap.account();
+    expect((await client.iap.account()).appleAppAccountToken,
+        prepared.appleAppAccountToken);
+    expect(requests, 1);
+    await expectLater(client.iap.verifyApple('transaction'),
+        throwsA(isA<http.ClientException>()));
+    client.auth.sessionToken = 'second';
+    await expectLater(
+        client.iap.account(), throwsA(isA<http.ClientException>()));
+    client.close();
+  });
+
+  test('discards a pending store account response after a session switch',
+      () async {
+    final response = Completer<http.Response>();
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      sessionToken: 'first',
+      httpClient: MockClient((_) => response.future),
+    );
+    final pending = client.iap.account();
+    client.auth.sessionToken = 'second';
+    response.complete(http.Response(
+        '{"appleAppAccountToken":"old","googleObfuscatedAccountId":"old"}',
+        200));
+    await expectLater(pending, throwsStateError);
+    client.close();
+  });
+
+  test(
       'reads account access separately from renewal and starts a configured trial',
       () async {
     final client = IndiebaseClient(

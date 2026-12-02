@@ -18,10 +18,19 @@ export interface MockPurchase {
 }
 
 export class IapApi {
+  #account?: { generation: number; value: IapAccount };
+
   constructor(private readonly transport: RuntimeTransport) {}
 
-  account(): Promise<IapAccount> {
-    return this.transport.json("/v1/iap/account");
+  async account(): Promise<IapAccount> {
+    const { sessionGeneration, sessionToken, sessionTransport } = this.transport;
+    const cacheable = sessionTransport === "bearer" && Boolean(sessionToken);
+    if (cacheable && this.#account?.generation === sessionGeneration) return { ...this.#account.value };
+    const account = await this.transport.json<IapAccount>("/v1/iap/account");
+    if (this.transport.sessionGeneration !== sessionGeneration)
+      throw new Error("The purchase account changed during the request");
+    if (cacheable) this.#account = { generation: sessionGeneration, value: { ...account } };
+    return account;
   }
 
   verifyApple(transactionId: string, signedAppTransaction?: string): Promise<IapVerificationResult> {
