@@ -78,6 +78,12 @@ The Paddle.js overlay runs in the browser. In React Native, start Apple or Googl
 your app's StoreKit or Play Billing integration, then verify them with `iap.verifyApple()` or
 `iap.verifyGoogle()`.
 
+## Restore purchases
+
+Call `payments.restorePurchases()` when a signed-in user wants to recover a Paddle purchase. It checks the account's orders, renewals and refunds with Paddle and returns current account access. If `paymentProcessing` is true, show the payment as processing and let the user refresh. The user can retry after a temporary failure without starting another checkout.
+
+For Apple purchases, invoke StoreKit's `AppStore.sync()` from the restore button, submit verified transaction IDs with `iap.verifyApple()`, then refresh `entitlements.access()`.
+
 ## iOS purchases during a Runtime outage
 
 Fetch `iap.account()` after signing in. A native client reuses this binding in the same bearer session. Save the Apple UUID in secure storage per project and user to cover a cold start. Pass the saved UUID to StoreKit when the user taps Buy. StoreKit can complete payment while Indiebase is unavailable. An account-linked first purchase needs a binding prepared online.

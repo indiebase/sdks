@@ -708,6 +708,24 @@ describe("IndiebaseClient", () => {
     ]);
   });
 
+  it("reconciles every purchase page before returning current account access", async () => {
+    const access = { entitlements: [], consumableBalances: [] };
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ nextCursor: "page2", paymentProcessing: true }))
+      .mockResolvedValueOnce(Response.json({ nextCursor: null, paymentProcessing: false }))
+      .mockResolvedValueOnce(Response.json(access));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", sessionToken: "user", fetch });
+    await expect(client.payments.restorePurchases()).resolves.toEqual({ ...access, paymentProcessing: true });
+    expect(
+      fetch.mock.calls.map(([url, init]) => [String(url).slice("https://app.example".length), init?.method ?? "GET"]),
+    ).toEqual([
+      ["/v1/payments/restore", "POST"],
+      ["/v1/payments/restore?cursor=page2", "POST"],
+      ["/v1/entitlements/access", "GET"],
+    ]);
+  });
+
   it("loads the payment storefront and creates an authenticated checkout", async () => {
     const storefront = {
       provider: "paddle",

@@ -541,6 +541,15 @@ export interface CreatePaymentCheckoutRequest {
   idempotencyKey: string;
 }
 
+export interface PaymentRestoreResult extends AccountAccess {
+  paymentProcessing: boolean;
+}
+
+export interface PaymentRestorePage {
+  paymentProcessing: boolean;
+  nextCursor: string | null;
+}
+
 export interface PaymentCheckout {
   provider: "paddle";
   transactionId: string;

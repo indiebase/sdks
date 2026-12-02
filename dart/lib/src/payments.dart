@@ -1,3 +1,4 @@
+import 'entitlements.dart';
 import 'transport.dart';
 
 class PaymentsApi {
@@ -8,6 +9,35 @@ class PaymentsApi {
   Future<PaymentStorefront> storefront() async => PaymentStorefront.fromJson(
         parseMap(await _transport.json('/v1/payments/storefront')),
       );
+
+  Future<PaymentRestoreResult> restorePurchases() async {
+    final generation = _transport.sessionGeneration;
+    var paymentProcessing = false;
+    String? cursor;
+    do {
+      final path = '/v1/payments/restore' +
+          (cursor == null ? '' : '?cursor=${Uri.encodeQueryComponent(cursor)}');
+      final data = parseMap(await _transport.json(path, method: 'POST'));
+      if (generation != _transport.sessionGeneration) {
+        throw StateError('The purchase account changed during restore');
+      }
+      if (!data.containsKey('nextCursor')) throw const FormatException();
+      final next = data['nextCursor'];
+      if (next != null && (next is! String || next.isEmpty || next == cursor)) {
+        throw const FormatException('Invalid purchase restore cursor');
+      }
+      final processing = data['paymentProcessing'];
+      if (processing is! bool)
+        throw const FormatException('Invalid purchase restore response');
+      paymentProcessing = paymentProcessing || processing;
+      cursor = next as String?;
+    } while (cursor != null);
+    final access = await EntitlementsApi(_transport).access();
+    if (generation != _transport.sessionGeneration) {
+      throw StateError('The purchase account changed during restore');
+    }
+    return PaymentRestoreResult(access, paymentProcessing);
+  }
 
   Future<Uri> openBillingPortal(String checkoutId) async {
     final data = parseMap(await _transport.json(
@@ -32,6 +62,13 @@ class PaymentsApi {
           ),
         ),
       );
+}
+
+class PaymentRestoreResult extends AccountAccess {
+  PaymentRestoreResult(AccountAccess access, this.paymentProcessing)
+      : super(access.entitlements, access.consumableBalances);
+
+  final bool paymentProcessing;
 }
 
 class PaymentOffer {

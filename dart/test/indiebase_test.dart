@@ -535,6 +535,34 @@ void main() {
     expect(optedOutRequests, hasLength(1));
   });
 
+  test('reconciles every purchase page before returning account access',
+      () async {
+    final paths = <String>[];
+    final client = IndiebaseClient(
+        baseUrl: 'https://app.example',
+        sessionToken: 'user',
+        httpClient: MockClient((request) async {
+          paths.add(
+              '${request.method} ${request.url.toString().substring(request.url.origin.length)}');
+          return http.Response(
+              switch (paths.length) {
+                1 => '{"nextCursor":"page2","paymentProcessing":true}',
+                2 => '{"nextCursor":null,"paymentProcessing":false}',
+                3 => '{"entitlements":[],"consumableBalances":[]}',
+                _ => throw StateError('Unexpected request'),
+              },
+              200);
+        }));
+    final restored = await client.payments.restorePurchases();
+    expect(restored.entitlements, isEmpty);
+    expect(restored.paymentProcessing, isTrue);
+    expect(paths, [
+      'POST /v1/payments/restore',
+      'POST /v1/payments/restore?cursor=page2',
+      'GET /v1/entitlements/access'
+    ]);
+  });
+
   test('loads the payment storefront and creates a checkout', () async {
     final requests = <http.Request>[];
     final transactionId = 'txn_${List.filled(26, 'b').join()}';

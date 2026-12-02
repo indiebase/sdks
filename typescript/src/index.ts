@@ -15,6 +15,7 @@ export type {
   JsonValue,
   LicenseKeyRedemption,
   PaymentCheckout,
+  PaymentRestoreResult,
   PaymentOffer,
   PaymentStorefront,
   SyncChange,
