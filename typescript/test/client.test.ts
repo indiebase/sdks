@@ -236,6 +236,20 @@ describe("IndiebaseClient", () => {
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer opaque-session");
   });
 
+  it("requests a fresh verification email for the current session", async () => {
+    const result = {
+      user: { id: "user-1", email: "dev@example.com", emailVerified: false },
+      emailVerification: { deliveryId: "delivery-2", status: "queued" },
+    };
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json(result));
+    const client = new IndiebaseClient({ baseUrl: "https://app.example", fetch, sessionToken: "opaque-session" });
+    await expect(client.auth.resendVerificationEmail()).resolves.toEqual(result);
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("https://app.example/v1/auth/verify-email/resend");
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer opaque-session");
+  });
+
   it("requests and exchanges a Magic Link using the configured session transport", async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()

@@ -54,6 +54,12 @@ class AuthApi {
   Future<void> requestMagicLink(String email) =>
       _accepted('/v1/auth/magic-link/request', email);
 
+  Future<AppUserResponse> resendVerificationEmail() async =>
+      AppUserResponse.fromJson(
+        parseMap(await _transport.json('/v1/auth/verify-email/resend',
+            method: 'POST')),
+      );
+
   Future<AppUserResponse> exchangeMagicLink(String code) =>
       _session('/v1/auth/magic-link/session', {
         'code': code,

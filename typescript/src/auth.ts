@@ -59,6 +59,10 @@ export class AuthApi {
     return this.transport.json("/v1/auth/verify-email", { method: "POST", body: input });
   }
 
+  resendVerificationEmail(): Promise<AppUserResponse> {
+    return this.transport.json("/v1/auth/verify-email/resend", { method: "POST" });
+  }
+
   requestMagicLink(input: EmailAuthLinkRequest): Promise<AcceptedResponse> {
     return this.transport.json("/v1/auth/magic-link/request", { method: "POST", body: input });
   }

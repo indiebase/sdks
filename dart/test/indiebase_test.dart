@@ -7,6 +7,28 @@ import 'package:indiebase/indiebase.dart';
 import 'package:test/test.dart';
 
 void main() {
+  test('resends the verification email for the current session', () async {
+    final client = IndiebaseClient(
+      baseUrl: 'https://app.example',
+      sessionToken: 'unverified',
+      httpClient: MockClient((request) async {
+        expect(request.url.path, '/v1/auth/verify-email/resend');
+        expect(request.method, 'POST');
+        expect(request.headers['Authorization'], 'Bearer unverified');
+        return http.Response(
+            '{"user":{"id":"u","emailVerified":false},'
+            '"emailVerification":{"deliveryId":"d","status":"queued"}}',
+            200);
+      }),
+    );
+    expect(
+        (await client.auth.resendVerificationEmail())
+            .emailVerification
+            ?.deliveryId,
+        'd');
+    client.close();
+  });
+
   test('a previous logout cannot clear a newer session', () async {
     final pending = Completer<http.Response>();
     final client = IndiebaseClient(
