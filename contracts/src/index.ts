@@ -503,6 +503,7 @@ export const maxLicenseKeyBatchSize = 100;
 export interface LicenseKey {
   id: string;
   prefix: string;
+  canCopy?: boolean;
   entitlementKey: string;
   createdAt: number;
   redeemedAt: number | null;
